@@ -75,11 +75,13 @@ function renderCampaigns() {
   const list = $('#campaignList');
   if (!campaigns.length) { list.innerHTML = '<div class="empty-state"><strong>لسه مفيش حملات</strong><span>أنشئ أول حملة من النموذج أعلاه.</span></div>'; return; }
   list.innerHTML = campaigns.map((c) => `<article class="campaign-card">
-    <div class="lead-head"><div><h2>${escapeHtml(c.name)}</h2><div class="lead-time">/${escapeHtml(c.slug)} — ${escapeHtml(c.platform || 'meta')} — ${escapeHtml(dateText(c.created_at))}</div></div>
+    <div class="lead-head"><div><h2>${escapeHtml(c.name)}</h2><div class="lead-time">/c/${escapeHtml(c.slug)} — ${escapeHtml(c.platform || 'meta')} — ${escapeHtml(dateText(c.created_at || c.createdAt))}</div></div>
     <span class="badge status-${escapeHtml(c.status)}">${escapeHtml(c.status)}</span></div>
+    ${c.status === 'published' ? `<label class="campaign-public-url">رابط الإعلان<input type="url" readonly dir="ltr" aria-label="رابط إعلان ${escapeHtml(c.name)}" value="${escapeHtml(new URL('/c/' + c.slug, window.location.origin).href)}" /></label>` : '<p class="muted small">احفظ وانشر نسخة الصفحة، ثم انشر الحملة لتفعيل رابط الإعلان.</p>'}
     <div class="row-actions">
       <button type="button" class="secondary-button" data-act="select" data-id="${escapeHtml(c.id)}">تعديل الصفحة والنموذج</button>
       <button type="button" class="secondary-button" data-act="duplicate" data-id="${escapeHtml(c.id)}">نسخ</button>
+      ${c.status === 'published' ? `<button type="button" class="primary-button" data-act="copy-link" data-id="${escapeHtml(c.id)}">نسخ رابط الإعلان</button>` : ''}
       ${c.status !== 'published' ? `<button type="button" class="secondary-button" data-act="publish" data-id="${escapeHtml(c.id)}">نشر</button>` : ''}
       ${c.status === 'published' ? `<button type="button" class="secondary-button" data-act="pause" data-id="${escapeHtml(c.id)}">إيقاف مؤقت</button>` : ''}
       ${c.status !== 'archived' ? `<button type="button" class="secondary-button" data-act="archive" data-id="${escapeHtml(c.id)}">أرشفة</button>` : ''}
@@ -90,6 +92,13 @@ function renderCampaigns() {
     clearError();
     const id = btn.dataset.id; const act = btn.dataset.act;
     try {
+      if (act === 'copy-link') {
+        const field=btn.closest('.campaign-card').querySelector('.campaign-public-url input');
+        if (!navigator.clipboard?.writeText) { field.focus();field.select();btn.textContent='انسخ الرابط المحدد';return; }
+        try { await navigator.clipboard.writeText(field.value);btn.textContent='تم نسخ الرابط'; }
+        catch {field.focus();field.select();btn.textContent='انسخ الرابط المحدد';}
+        return;
+      }
       if (act === 'select') {
         selectedCampaignId = id;
         $('#pageCampaignSelect').value = id; $('#formCampaignSelect').value = id;

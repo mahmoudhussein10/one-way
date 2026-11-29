@@ -39,4 +39,6 @@
 .scoring-disclaimer{font-size:13px;color:#66523e;background:#faf7f0;border-radius:7px;padding:10px 14px;margin:14px 0 0}
 .small{font-size:13px}
 .form-actions{display:flex;gap:10px;margin:10px 0 16px}
+.campaign-public-url{display:grid;gap:6px;font-weight:700;margin:14px 0}
+.campaign-public-url input{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid #c9c7bf;border-radius:8px;background:#fff;font:14px Arial,sans-serif}
 @media(max-width:650px){.hub-nav button{flex:1 1 45%}.form-grid,.filters-grid{grid-template-columns:1fr}.field-row{grid-template-columns:1fr 1fr}.card{padding:16px}.form-grid button{justify-self:stretch}}@media(max-width:650px){.dash-header{height:70px;padding:0 17px}.brand{font-size:13px}.brand img{width:42px;height:42px}.dash-label{font-size:12px}.dash-main{width:calc(100% - 24px);margin:28px auto 50px}.login-card{padding:25px 20px;margin:6vh auto}.dash-title-row{align-items:flex-start;flex-direction:column}.dash-title-row h1{font-size:29px}.dash-title-row .secondary-button{align-self:stretch}.toolbar{grid-template-columns:auto 1fr;gap:10px;padding:12px}.search-label{justify-self:start}.toolbar input{grid-column:1/-1}.lead-card{padding:16px}.lead-head h2{font-size:17px}.lead-fields{grid-template-columns:1fr 1fr;gap:10px}.lead-field strong{font-size:14px}.empty-state{padding:30px 15px}}
