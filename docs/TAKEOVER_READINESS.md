@@ -116,16 +116,26 @@ are tested. Live historical record decryption with the production key is unteste
   PostgreSQL 17.11. Its management status is **INACTIVE**.
 - Organization plan is Free. The accessible project listing shows one active
   project and two paused projects. No project was created, resumed, paused,
-  deleted or otherwise modified. The health-advisor call returned no notices;
+  deleted or otherwise modified. After explicit owner approval, a resume request
+  was attempted on 29 November 2026 and rejected by Supabase before restoration. The health-advisor call returned no notices;
   this does not establish database health while paused.
-- The available read-only metadata does not expose the reason a resume attempt
-  failed. Free-plan inactivity is a possible explanation for pausing, not a
-  confirmed root cause. An active-project quota block is not evident from the
-  accessible listing. No resume operation was attempted because the owner
-  requires approval for production changes.
+- **Confirmed resume blocker:** Supabase returned ForbiddenException: the owner
+  has reached the two-active-free-project limit across organizations where they
+  are an administrator or owner. This is now a confirmed quota error, replacing
+  the earlier read-only inference that no quota block was evident.
+- The connected project listing exposes only one active project,
+  `muse-maus-bridge` (`bqfcjtrtjunbdlgminlq`), plus paused `mansa` and
+  `one way`. Only one organization is visible through this connection. The
+  second quota-counted active project is not identified by these tool results;
+  do not infer that it is safe to pause the visible project.
+- No other project was paused, deleted, transferred or upgraded. The owner must
+  free a slot by pausing an appropriate project through their dashboard, or
+  resolve the quota discrepancy with Supabase support. No paid upgrade was
+  initiated. Live schema inspection, customer counts and a verified production
+  backup cannot proceed while One Way remains paused.
 - Supabase documents restoration of paused projects within 90 days:
   [project pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
-  The actual resume error must be inspected after approval or by the owner.
+  The actual resume request returned the active-free-project quota error above.
 - Native PostgreSQL and PGlite each applied 001, 002 and seed twice successfully.
   The migration schema has 16 tables with RLS and 32 policies. Adding the original
   baseline `request_limits` table produces **17 total public tables with RLS**,
@@ -193,9 +203,12 @@ production acceptance.
 
 ## Remaining owner actions
 
-1. Approve resuming only the existing `one way` Supabase project, or resume it
-   manually and provide the actual error if it fails. This enables read-only
-   schema/history checks and verified backups; it does not approve migration.
+1. Resume approval was received and used. Supabase rejected the request because
+   the owner has reached the two-active-free-project quota. Free an appropriate
+   slot in the dashboard, or ask Supabase support to resolve the discrepancy
+   between its quota error and the one active project visible to this connection.
+   After that, retry resuming only `one way`, then perform read-only schema/history
+   checks and verified backups. Migration approval remains separate.
 2. Preserve and securely back up the existing production encryption key; permit
    an in-process historical decrypt check without displaying its value.
 3. After live schema/backup review, separately approve migrations and production
