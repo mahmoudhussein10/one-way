@@ -15,7 +15,8 @@ work environments; this report supersedes their readiness claims.
   reported `d5f5ff7`, cannot be reconstructed from a source-only ZIP.
 - Before changes, all 75 files were copied into `.recovery/original-source/` and
   individually verified against the SHA-256 manifest
-  `.recovery/original-manifest.json`. That backup remains local and ignored.
+  `.recovery/original-manifest.json`. That backup remains local and ignored. A new verified full-history Git bundle is
+  also available locally at `.recovery/recovered-history.bundle`.
 - No second implementation or conflicting Git worktree was present in the
   supplied directory or archive. Other agent work elsewhere remains unknown.
 - `index.html`, `styles.css` and `public-logo.png` match the original Git baseline.
@@ -94,6 +95,9 @@ work environments; this report supersedes their readiness claims.
 | `npm run test:integration:pglite` | 9/9 | PostgreSQL WASM engine; migrations, seed, RLS, encryption and transactions |
 | `npm run test:integration` with local `DATABASE_URL` | 7/7 | Native PostgreSQL 17; actual migrations, backfill, RLS, transaction rollback, encryption and parallel connections |
 | `node --env-file=.local/postgres-preview.env scripts/e2e-rest.mjs` | 12/12 | Actual serverless handlers through real PostgREST/PostgreSQL, persistent admin sessions, publishing, custom forms, search/export, duplication and concurrent idempotency |
+| Hosted Vercel preview smoke | 11/11 | Public assets, API routing/method checks, anonymous admin denial, source/SQL/env exclusion |
+| `npm run test:router` | 2/2 | Single-function build configuration, rewritten routing and security headers |
+| Rewritten router through PostgREST/PostgreSQL | 12/12 | Same real serverless flow through the consolidated Vercel entry point |
 | Headless Chrome, encrypted JSON backend | 13/13 | Dashboard UI create/edit/preview/form/publish/submit/CRM/export/duplicate; desktop/mobile |
 | Headless Chrome, PostgreSQL/PostgREST backend | 13/13 | Same browser workflow through the production data adapter and native database |
 
@@ -174,10 +178,18 @@ should be configured. Preview has no Supabase server secret and must not be
 treated as a working database preview. Prefer the tested local synthetic preview
 until a separately scoped safe hosted preview is prepared.
 
-No production environment, domain or deployment was changed. No Vercel build or
-release of the recovered branch has been claimed. A feature-branch push may
-trigger Vercel's normal preview integration; such a preview is not production
-acceptance. Hosting function limits and packaging still need a preview build.
+No production environment, domain or deployment was changed. The initial automatic
+feature preview for `bf2cbf7` completed its build but deployment failed with
+`exceeded_serverless_functions_per_deployment` (Hobby permits 12 functions).
+Commit `c7b6bdf` consolidates the existing handlers behind `api/router.js` and
+explicitly builds one Node function plus allowlisted public static assets. The
+original handler files and public API URLs are preserved. Rewritten routing was
+verified through the real local REST/database workflow (12/12). The consolidated automatic preview reached READY. Commit `40f1fa4` corrects the
+explicit builder output suffix in rewrites. Hosted smoke checks passed 11/11 at
+<https://one-way-finance-h2q3mz8wo-7oda.vercel.app> (commit `40f1fa4`). This
+checks routing and public assets only: the Preview database secret is absent and
+the production database remains paused. A successful preview build is not
+production acceptance.
 
 ## Remaining owner actions
 
