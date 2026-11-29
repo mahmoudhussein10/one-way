@@ -1,5 +1,11 @@
 # One Way takeover readiness — 29 November 2026
 
+> Update: the owner approved preparing One Way in the existing active
+> `muse-maus-bridge` project. That setup is complete with verified preservation of
+> its existing data. See [SHARED_PROJECT_SETUP.md](SHARED_PROJECT_SETUP.md) for
+> applied migrations, backup verification and the remaining website connection gate.
+> The original project remains paused; production website switching is not approved.
+
 The existing implementation is recovered and operational locally. Production is
 **not approved for migration or deployment**. Older phase logs describe earlier
 work environments; this report supersedes their readiness claims.
