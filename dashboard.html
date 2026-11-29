@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="robots" content="noindex,nofollow" />
-  <title>لوحة الطلبات | One Way Finance</title>
+  <title>لوحة الإدارة | One Way Finance</title>
   <link rel="icon" href="public-logo.png" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,30 +14,174 @@
 <body>
   <header class="dash-header">
     <a class="brand" href="/"><img src="public-logo.png" alt="" /><span>ONE WAY <small>FINANCE</small></span></a>
-    <span class="dash-label">لوحة الطلبات</span>
+    <span class="dash-label">لوحة الإدارة</span>
   </header>
   <main class="dash-main">
     <section class="login-card" id="loginCard">
       <p class="eyebrow">دخول الموظفين</p>
-      <h1>طلبات العملاء،<br><em>في مكان واحد.</em></h1>
-      <p class="muted">اكتب رمز الإدارة لعرض الطلبات المحفوظة.</p>
+      <h1>لوحة الإدارة،<br><em>في مكان واحد.</em></h1>
+      <p class="muted">اكتب رمز الإدارة لعرض الحملات والطلبات.</p>
       <form id="loginForm">
         <label for="adminToken">رمز لوحة الإدارة</label>
         <input id="adminToken" type="password" autocomplete="current-password" required />
         <div class="error" id="loginError" role="alert"></div>
-        <button class="primary-button" type="submit">عرض الطلبات</button>
+        <button class="primary-button" type="submit">دخول لوحة الإدارة</button>
       </form>
       <p class="privacy-hint">تفضل الجلسة مفتوحة على هذا الجهاز لمدة 30 يومًا أو لحد ما تسجل الخروج. لا تشارك رمز الإدارة.</p>
     </section>
 
     <section id="dashboard" hidden>
       <div class="dash-title-row">
-        <div><p class="eyebrow">متابعة العملاء</p><h1>الطلبات الواردة</h1><p class="muted">انسخ بيانات الطلب لإرسالها للشركة بالطريقة المعتمدة لديكم.</p></div>
+        <div><p class="eyebrow">One Way Finance</p><h1>لوحة الإدارة</h1><p class="muted">الحملات وصفحات الهبوط والنماذج وإدارة العملاء — كلها هنا.</p></div>
         <button id="logoutBtn" class="secondary-button" type="button">تسجيل الخروج</button>
       </div>
-      <div class="toolbar"><div class="count-box"><strong id="leadCount">0</strong><span>طلب</span></div><label class="search-label" for="searchLeads">بحث بالاسم أو رقم الموبايل</label><input id="searchLeads" type="search" placeholder="اكتب الاسم أو الرقم" /></div>
+      <nav class="hub-nav" aria-label="أقسام لوحة الإدارة">
+        <button type="button" data-section="campaigns" class="active">الحملات</button>
+        <button type="button" data-section="page">منشئ الصفحة</button>
+        <button type="button" data-section="form">منشئ النموذج</button>
+        <button type="button" data-section="crm">إدارة العملاء (CRM)</button>
+        <button type="button" data-section="settings">الإعدادات</button>
+      </nav>
       <div class="error" id="dashboardError" role="alert"></div>
-      <div class="lead-list" id="leadList" aria-live="polite"></div>
+      <p class="scoring-disclaimer">التقييم (النقاط) للترتيب والأولوية فقط — not a final lending decision; human review required. القرار النهائي للتمويل بمراجعة بشرية معتمدة.</p>
+
+      <!-- Campaigns -->
+      <section class="hub-section" id="section-campaigns">
+        <div class="card">
+          <h2>حملة جديدة</h2>
+          <form id="campaignForm" class="form-grid">
+            <label>اسم الحملة<input id="campaignName" required maxlength="120" placeholder="مثال: حملة تمويل المحلات" /></label>
+            <label>المعرّف (slug)<input id="campaignSlug" placeholder="يُنشأ تلقائيًا من الاسم" pattern="[a-z0-9][a-z0-9-]{2,80}" /></label>
+            <label>المنصة
+              <select id="campaignPlatform"><option value="meta">Meta</option><option value="google">Google</option><option value="tiktok">TikTok</option><option value="other">أخرى</option></select>
+            </label>
+            <label>الهدف<input id="campaignObjective" maxlength="200" placeholder="مثال: طلبات تمويل أصحاب المحلات" /></label>
+            <button class="primary-button" type="submit">إنشاء الحملة (مسودة)</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2>الحملات</h2>
+          <div id="campaignList" class="campaign-list" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- Page builder -->
+      <section class="hub-section" id="section-page" hidden>
+        <div class="card">
+          <h2>منشئ صفحة الهبوط</h2>
+          <label>الحملة
+            <select id="pageCampaignSelect"></select>
+          </label>
+          <form id="pageForm" class="form-grid">
+            <label>العنوان الرئيسي<input id="pageHeadline" /></label>
+            <label>العنوان الفرعي<input id="pageSubheadline" /></label>
+            <label>النص التعريفي<textarea id="pageText" rows="3"></textarea></label>
+            <label>العرض<input id="pageOffer" /></label>
+            <label>المميزات (ميزة في كل سطر)<textarea id="pageBenefits" rows="4"></textarea></label>
+            <label>الأسئلة الشائعة (سؤال | إجابة في كل سطر)<textarea id="pageFaq" rows="4" placeholder="ما المطلوب؟ | صورة البطاقة وإثبات الدخل"></textarea></label>
+            <label>اللون الرئيسي<input id="pageColor" type="color" value="#bc4e08" /></label>
+            <label>هاتف التواصل<input id="pageContactPhone" dir="ltr" /></label>
+            <label>واتساب<input id="pageContactWhatsapp" dir="ltr" /></label>
+            <label>رسالة الشكر بعد الإرسال<textarea id="pageThankYou" rows="2"></textarea></label>
+            <button class="primary-button" type="submit">حفظ نسخة جديدة (مسودة)</button>
+            <button class="primary-button" type="button" id="pagePublishBtn">نشر أحدث نسخة</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2>نسخ الصفحة</h2>
+          <div id="pageVersions" class="version-list"></div>
+        </div>
+      </section>
+
+      <!-- Form builder -->
+      <section class="hub-section" id="section-form" hidden>
+        <div class="card">
+          <h2>منشئ النموذج</h2>
+          <label>الحملة
+            <select id="formCampaignSelect"></select>
+          </label>
+          <div class="form-actions">
+            <button id="applyOriginalTemplate" class="secondary-button" type="button">تطبيق النموذج الأصلي</button>
+          </div>
+          <div id="formFields" class="field-list"></div>
+          <form id="addFieldForm" class="form-grid">
+            <label>المفتاح (key)<input id="fieldKey" required pattern="[a-zA-Z][a-zA-Z0-9_]{0,49}" placeholder="مثال: workDetail" dir="ltr" /></label>
+            <label>العنوان<input id="fieldLabel" required placeholder="مثال: تفاصيل الشغل" /></label>
+            <label>النوع
+              <select id="fieldType"><option value="text">نص</option><option value="phone">موبايل</option><option value="select">قائمة منسدلة</option><option value="radio">اختيار واحد</option><option value="checkbox">اختيار متعدد / موافقة</option><option value="textarea">نص طويل</option><option value="date">تاريخ</option><option value="number">رقم</option></select>
+            </label>
+            <label>الخيارات (مفصولة بفاصلة)<input id="fieldOptions" placeholder="للقوائم والاختيارات فقط" /></label>
+            <label>يظهر فقط إذا كان الحقل<input id="fieldShowIfField" placeholder="مفتاح الحقل الآخر" dir="ltr" /></label>
+            <label>يساوي<input id="fieldShowIfValue" placeholder="القيمة المطلوبة" /></label>
+            <label class="check-label"><input id="fieldRequired" type="checkbox" checked /> حقل إجباري</label>
+            <button class="secondary-button" type="submit">إضافة الحقل</button>
+          </form>
+          <button id="saveFormBtn" class="primary-button" type="button">حفظ النموذج (نسخة جديدة)</button>
+        </div>
+        <div class="card">
+          <h2>نسخ النموذج</h2>
+          <div id="formVersions" class="version-list"></div>
+        </div>
+      </section>
+
+      <!-- CRM -->
+      <section class="hub-section" id="section-crm" hidden>
+        <div class="card">
+          <h2>الطلبات الواردة</h2>
+          <form id="leadFilters" class="form-grid filters-grid">
+            <label>الحملة<select id="filterCampaign"><option value="">كل الحملات</option></select></label>
+            <label>الحالة
+              <select id="filterStatus"><option value="">كل الحالات</option></select>
+            </label>
+            <label>المسؤول<input id="filterAssignee" placeholder="معرّف المسؤول" dir="ltr" /></label>
+            <label>أقل نقاط<input id="filterScoreMin" type="number" min="0" max="100" /></label>
+            <label>من تاريخ<input id="filterFrom" type="date" /></label>
+            <label>إلى تاريخ<input id="filterTo" type="date" /></label>
+            <button class="primary-button" type="submit">تطبيق الفلاتر</button>
+            <button id="exportCsvBtn" class="secondary-button" type="button">تصدير CSV</button>
+          </form>
+          <p class="muted small">الفلاتر تعتمد على البيانات الوصفية فقط؛ البحث داخل إجابات المتقدمين غير متاح بالتصميم (الخصوصية).</p>
+          <div class="bulk-bar" id="bulkBar" hidden>
+            <span id="bulkCount"></span>
+            <select id="bulkStatus"><option value="">تغيير الحالة إلى…</option></select>
+            <input id="bulkAssignee" placeholder="إسناد إلى (معرّف)" dir="ltr" />
+            <input id="bulkTag" placeholder="وسم" />
+            <button id="bulkApplyBtn" class="primary-button" type="button">تنفيذ الإجراء الجماعي</button>
+          </div>
+          <div class="toolbar crm-toolbar"><div class="count-box"><strong id="leadCount">0</strong><span>طلب</span></div><span id="leadPageInfo" class="muted"></span></div>
+          <div id="leadList" class="lead-list" aria-live="polite"></div>
+          <div class="pager">
+            <button id="prevPageBtn" class="secondary-button" type="button">السابق</button>
+            <span id="pageLabel"></span>
+            <button id="nextPageBtn" class="secondary-button" type="button">التالي</button>
+          </div>
+        </div>
+        <div class="card" id="leadDetailCard" hidden>
+          <h2>تفاصيل الطلب <span id="leadDetailId" class="reference"></span></h2>
+          <div id="leadDetail"></div>
+        </div>
+      </section>
+
+      <!-- Settings / privacy -->
+      <section class="hub-section" id="section-settings" hidden>
+        <div class="card">
+          <h2>سياسة الخصوصية</h2>
+          <div class="not-approved-banner" role="alert">مسودة غير معتمدة — لا تنشر. الرابط العام لسياسة الخصوصية يبقى عنصرًا نائبًا حتى يعتمد المالك نصًا حقيقيًا.</div>
+          <form id="privacyForm" class="form-grid">
+            <label>نص سياسة الخصوصية (مسودة)<textarea id="privacyText" rows="10" placeholder="يُكتب هنا النص المعتمد من المالك فقط — لا ننشر أي نص غير معتمد."></textarea></label>
+            <label>الإفصاح عن الترخيص<textarea id="privacyLicensing" rows="2"></textarea></label>
+            <label>بيانات التواصل<textarea id="privacyContact" rows="2"></textarea></label>
+            <label>مدة الاحتفاظ بالبيانات<input id="privacyRetention" /></label>
+            <label class="check-label"><input id="privacyClaimsApproved" type="checkbox" /> تم اعتماد نصوص التمويل والادعاءات من المالك (خارج هذه الأداة)</label>
+            <button class="primary-button" type="submit">حفظ كمسودة (غير معتمدة)</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2>قائمة التحقق من المعلومات القانونية</h2>
+          <ul id="privacyChecklist" class="checklist"></ul>
+          <p class="muted small">الحالة العامة: <strong id="privacyPublishedState">غير منشورة — رابط نائب</strong></p>
+        </div>
+      </section>
     </section>
   </main>
   <template id="emptyTemplate"><div class="empty-state"><strong>لسه مفيش طلبات</strong><span>الطلبات الجديدة هتظهر هنا بعد إرسالها من النموذج.</span></div></template>

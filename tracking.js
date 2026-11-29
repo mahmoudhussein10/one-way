@@ -7,6 +7,42 @@
   let leadEventQueued = false;
   let leadPending = false;
 
+  // Attribution capture (Phase 2): UTM params, fbclid, and document.referrer
+  // are captured once on page load. This is metadata only — applicant
+  // answers are never included, and nothing here is sent to Meta or any ad
+  // platform; the values are submitted with the form into leads.attribution.
+  const ATTRIBUTION_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'fbclid'];
+  function readQueryParam(search, key) {
+    const query = String(search || '').replace(/^\?/, '');
+    for (const part of query.split('&')) {
+      if (!part) continue;
+      const eq = part.indexOf('=');
+      const name = eq === -1 ? part : part.slice(0, eq);
+      try {
+        if (decodeURIComponent(name.replace(/\+/g, ' ')) === key) {
+          return decodeURIComponent((eq === -1 ? '' : part.slice(eq + 1)).replace(/\+/g, ' '));
+        }
+      } catch { /* malformed encoding: ignore this param */ }
+    }
+    return '';
+  }
+  function captureAttribution() {
+    const params = {};
+    try {
+      const search = (window.location && window.location.search) || '';
+      for (const key of ATTRIBUTION_KEYS) {
+        const value = readQueryParam(search, key);
+        if (value) params[key] = value.slice(0, 500);
+      }
+    } catch { /* attribution must never break the page */ }
+    try {
+      const referrer = document.referrer;
+      if (referrer) params.referrer = String(referrer).slice(0, 500);
+    } catch { /* ignore */ }
+    return params;
+  }
+  const attribution = captureAttribution();
+
   try {
     const savedConsent = localStorage.getItem(consentKey);
     if (savedConsent === 'granted') consent = true;
@@ -84,6 +120,7 @@
   window.metaTracking = Object.freeze({
     trackLead,
     setConsent,
+    getAttribution: () => ({ ...attribution }),
     hasConsent: () => consent === true
   });
 })();

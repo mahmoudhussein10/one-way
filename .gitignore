@@ -5,3 +5,8 @@ data/
 node_modules/
 .vercel/
 .supabase/
+
+.recovery/
+.local/
+playwright-report/
+test-results/

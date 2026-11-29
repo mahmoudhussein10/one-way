@@ -56,7 +56,25 @@ const workDetailPrompts = {
   service: ['اشرح طبيعة شغلك أو الخدمة اللي بتقدمها', 'مثال: محاسب حر، مصمم، أو صيانة أجهزة'],
   other: ['اكتب طبيعة شغلك بالتفصيل', 'مثال: توريدات، صيانة أجهزة، أو نشاط تاني']
 };
-let idempotencyKey = crypto.randomUUID();
+// The idempotency key survives a page refresh (sessionStorage) so a
+// resubmission after a refresh does not create a duplicate lead. It is
+// cleared on success and a fresh key is issued for any later submission.
+function loadIdempotencyKey() {
+  try {
+    const saved = sessionStorage.getItem('owf_idempotency_key');
+    if (saved) return saved;
+    const fresh = crypto.randomUUID();
+    sessionStorage.setItem('owf_idempotency_key', fresh);
+    return fresh;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+function resetIdempotencyKey() {
+  try { sessionStorage.removeItem('owf_idempotency_key'); } catch { /* in-memory key below still rotates */ }
+  idempotencyKey = loadIdempotencyKey();
+}
+let idempotencyKey = loadIdempotencyKey();
 let submissionInProgress = false;
 let analyticsConsent = window.metaTracking?.hasConsent() ?? false;
 
@@ -168,15 +186,23 @@ async function submitForm(event) {
     submitButton.disabled=true;
     submitButton.textContent='جارٍ حفظ طلبك...';
     try {
-      const response=await fetch('/api/leads',{method:'POST',headers:{'content-type':'application/json','idempotency-key':idempotencyKey},body:JSON.stringify({...answers,website:form.querySelector('[name="website"]').value})});
+      // Campaign + attribution (Phase 2): the campaign slug comes from the
+      // rendered page (data-campaign-slug on the form, `original` on `/`);
+      // attribution is metadata only (UTM/fbclid/referrer), never answers.
+      const wizard = document.querySelector('#wizard');
+      const campaignSlug = wizard?.dataset?.campaignSlug || 'original';
+      const attribution = window.metaTracking?.getAttribution?.() || {};
+      const response=await fetch('/api/leads',{method:'POST',headers:{'content-type':'application/json','idempotency-key':idempotencyKey},body:JSON.stringify({...answers,website:form.querySelector('[name="website"]').value,campaignSlug,attribution})});
       const result=await response.json();
       if (!response.ok) throw new Error(result.error || 'ماقدرناش نحفظ الطلب. حاول مرة تانية.');
       if (typeof result.id !== 'string' || !result.id) throw new Error('الخادم ما أكدش تسجيل الطلب. حاول مرة تانية.');
+      resetIdempotencyKey();
       window.metaTracking?.trackLead();
       document.querySelector('#wizard').hidden=true;
       const reference = escapeHtml(result.id);
+      const thankYou = wizard?.dataset?.thankYou || '';
       document.querySelector('#wizard').insertAdjacentHTML('afterend',`<div class="form-card confirmation-card" tabindex="-1"><div class="confirm-mark">✓</div><h3>طلبك دخل مرحلة المراجعة</h3><p>فريق One Way هيتواصل معاك خلال 5 لـ 45 دقيقة لتأكيد بياناتك ومراجعة الخطوة المناسبة.</p><p class="reference">رقم طلبك: <b>${reference}</b></p></div>`);
-      showSuccessDialog(reference);
+      showSuccessDialog(reference, thankYou);
     } catch (error) {
       formError.textContent=error.message || 'تعذر الاتصال بالخادم. بياناتك لم يتم تأكيد حفظها؛ حاول مرة تانية.';
       submissionInProgress = false;
@@ -186,16 +212,17 @@ async function submitForm(event) {
   }
 }
 
-function showSuccessDialog(reference) {
+function showSuccessDialog(reference, thankYou = '') {
   const overlay = document.createElement('div');
   overlay.className = 'success-overlay';
+  const title = thankYou || 'طلبك وصلنا يا بطل';
   overlay.innerHTML = `
     <section class="success-dialog" role="dialog" aria-modal="true" aria-labelledby="successTitle" aria-describedby="successDescription" tabindex="-1">
       <button class="success-close" type="button" aria-label="إغلاق النافذة">×</button>
       <div class="success-sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="success-icon" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="m17 33 10 10 21-23" /></svg></div>
       <p class="success-kicker">تمام كده!</p>
-      <h2 id="successTitle">طلبك وصلنا يا بطل</h2>
+      <h2 id="successTitle">${escapeHtml(title)}</h2>
       <p id="successDescription">طلبك دخل مرحلة المراجعة. فريق One Way هيتواصل معاك خلال <strong>5 لـ 45 دقيقة</strong> لتأكيد بياناتك ومناقشة الخطوة المناسبة ليك. خليك قريب من موبايلك.</p>
       <ol class="success-steps" aria-label="الخطوات التالية">
         <li class="is-complete"><span>✓</span><b>طلبك وصل</b></li>

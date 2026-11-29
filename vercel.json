@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/c/:slug", "destination": "/api/campaign-page?slug=:slug" },
     { "source": "/admin", "destination": "/dashboard.html" }
   ],
   "headers": [

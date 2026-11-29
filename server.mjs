@@ -1,8 +1,19 @@
 import http from 'node:http';
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
+import { applySecurityHeaders, createAdminSession, memorySessionStore, revokeAdminSession, validateAdminSession, ADMIN_SESSION_TTL_SECONDS } from './lib/server-api.js';
+import { createLocalStore } from './lib/store.js';
+import { buildLeadMetadata, getCampaignPage, getPublishedCampaign } from './lib/campaign-engine.js';
+import { loadTemplate, renderCampaignPage } from './lib/render.js';
+import { createCampaignsHandler } from './api/admin/campaigns.js';
+import { createCampaignPageHandler } from './api/admin/campaign-page.js';
+import { createCampaignFormHandler } from './api/admin/campaign-form.js';
+import { createLeadsHandler } from './api/admin/leads.js';
+import { createSettingsHandler } from './api/admin/settings.js';
+import analyticsHandler from './api/admin/analytics.js';
+import spendHandler from './api/admin/spend.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 3000);
@@ -14,9 +25,14 @@ if (Buffer.byteLength(token) < 32) throw new Error('ADMIN_TOKEN must contain at 
 if (key.length !== 32) throw new Error('LEADS_ENCRYPTION_KEY must be a base64 encoded 32-byte key. Set it in .env.');
 
 const rateLimits = new Map();
-let writeQueue = Promise.resolve();
 const rateWindowMs = 60_000;
 const rateMax = 30;
+// GAP-4 fix (2026-11-29): the admin API scope gets a higher budget than
+// the default 30/min — a single dashboard load + ordinary clicking
+// tripped 30/min locally. Login stays at 5/min. Unauthenticated calls
+// still count toward the same per-IP bucket (splitting authed/anonymous
+// buckets is a follow-up, not done here).
+const adminRateMax = 120;
 const allowedWorkTypes = new Set(['shop','kiosk','company','restaurant','trade','workshop','service','employee','other']);
 const allowedCreditHistory = new Set(['regular','sometimes_late','currently_late','unknown']);
 const workTypeLabels = {shop:'محل تجاري',kiosk:'كشك',company:'صاحب شركة / مؤسسة',restaurant:'مطعم أو كافيه',trade:'تجارة وتوزيع',workshop:'ورشة أو نشاط صناعي',service:'خدمات أو عمل حر',employee:'موظف في شركة أو جهة',other:'نشاط أو عمل آخر'};
@@ -31,6 +47,7 @@ const jobTitleLabels = {manager:'مدير / مشرف',teacher:'مدرس / معل
 
 function json(res, status, data) {
   const body = JSON.stringify(data);
+  applySecurityHeaders(res);
   res.writeHead(status, {'content-type':'application/json; charset=utf-8','content-length':Buffer.byteLength(body),'cache-control':'no-store','x-content-type-options':'nosniff'});
   res.end(body);
 }
@@ -44,21 +61,6 @@ function decrypt(record) {
   const decipher = createDecipheriv('aes-256-gcm',key,Buffer.from(record.iv,'base64'));
   decipher.setAuthTag(Buffer.from(record.tag,'base64'));
   return JSON.parse(Buffer.concat([decipher.update(Buffer.from(record.data,'base64')),decipher.final()]).toString('utf8'));
-}
-async function readStore() {
-  try {
-    const data = JSON.parse(await readFile(leadsPath,'utf8'));
-    return Array.isArray(data) ? data : [];
-  } catch (error) {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  }
-}
-async function saveStore(records) {
-  await mkdir(path.dirname(leadsPath),{recursive:true});
-  const tempPath = `${leadsPath}.${process.pid}.tmp`;
-  await writeFile(tempPath,JSON.stringify(records),'utf8');
-  await rename(tempPath,leadsPath);
 }
 function tokenMatches(supplied) {
   const a = Buffer.from(token);
@@ -75,13 +77,29 @@ function cookieValue(req,name) {
   }
   return '';
 }
-function authorized(req) {
-  const supplied=(req.headers.authorization || '').replace(/^Bearer\s+/i,'') || cookieValue(req,'owf_admin_session');
-  return tokenMatches(supplied);
+async function authorized(req) {
+  const bearer=(req.headers.authorization || '').replace(/^Bearer\s+/i,'');
+  if (bearer && tokenMatches(bearer)) return true;
+  const cookie = cookieValue(req,'owf_admin_session');
+  if (!cookie) return false;
+  if (tokenMatches(cookie)) return true; // DEPRECATED legacy raw-token cookie
+  return validateAdminSession(adminSessions, cookie);
 }
-function setAdminSession(req,res,clear=false) {
+// Local admin sessions live in memory (dev only). The cookie holds a random
+// session ID, never the raw admin token — see lib/server-api.js. Production
+// uses the Supabase-backed store; the deprecated raw-token cookie is still
+// accepted here until the Supabase Auth cutover.
+const adminSessions = memorySessionStore();
+async function setAdminSession(req,res,clear=false) {
   const secure=req.headers['x-forwarded-proto']==='https';
-  res.setHeader('set-cookie',`owf_admin_session=${clear?'':encodeURIComponent(token)}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${clear?0:30*24*60*60}${secure?'; Secure':''}`);
+  if (clear) {
+    const sessionId = cookieValue(req,'owf_admin_session');
+    if (sessionId) await revokeAdminSession(adminSessions, sessionId);
+    res.setHeader('set-cookie',`owf_admin_session=; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=0${secure?'; Secure':''}`);
+    return;
+  }
+  const session = await createAdminSession(adminSessions);
+  res.setHeader('set-cookie',`owf_admin_session=${encodeURIComponent(session.id)}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${ADMIN_SESSION_TTL_SECONDS}${secure?'; Secure':''}`);
 }
 function sameOrigin(req) {
   const origin = req.headers.origin;
@@ -93,7 +111,7 @@ function rateLimited(req,scope='leads') {
   const now = Date.now();
   const key=`${ip}:${scope}`;
   const recent = (rateLimits.get(key) || []).filter(time => now - time < rateWindowMs);
-  const max=scope==='admin-login'?5:rateMax;
+  const max=scope==='admin-login'?5:scope==='admin'?adminRateMax:rateMax;
   if (recent.length >= max) { rateLimits.set(key,recent); return true; }
   recent.push(now); rateLimits.set(key,recent); return false;
 }
@@ -145,6 +163,38 @@ function requestError(error,res) {
   if (!res.headersSent) json(res,error.status || 500,{error:error.status ? error.message : 'حصل خطأ في الخادم. حاول مرة تانية.'});
   else res.destroy();
 }
+function html(res, status, body) {
+  applySecurityHeaders(res);
+  res.writeHead(status,{'content-type':'text/html; charset=utf-8','content-length':Buffer.byteLength(body),'cache-control':'no-cache','x-content-type-options':'nosniff','referrer-policy':'same-origin','x-frame-options':'DENY'});
+  res.end(body);
+}
+function notFoundHtml() {
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>الصفحة غير موجودة | One Way Finance</title><link rel="stylesheet" href="/styles.css" /></head><body><main style="max-width:560px;margin:120px auto;padding:0 24px;text-align:center"><h1>الصفحة غير موجودة</h1><p>الرابط اللي وصلت له مش متاح أو الحملة متوقفة حاليًا.</p><p><a href="/">العودة للصفحة الرئيسية</a></p></main></body></html>`;
+}
+
+// Local platform store: data dir is the directory of LEADS_FILE when set,
+// DATA_DIR when set, otherwise ./data under the repo root. The store seeds
+// the `original` campaign + form schema v1 on first use.
+const storeOptions = { sessionStore: adminSessions };
+if (process.env.LEADS_FILE) {
+  storeOptions.leadsPath = leadsPath;
+  storeOptions.platformPath = path.join(path.dirname(leadsPath), 'platform.json');
+} else if (process.env.DATA_DIR) {
+  const dataDir = path.resolve(root, process.env.DATA_DIR);
+  storeOptions.leadsPath = path.join(dataDir, 'leads.json');
+  storeOptions.platformPath = path.join(dataDir, 'platform.json');
+}
+const store = createLocalStore(root, storeOptions);
+
+// Admin API handlers (Phases 3-4), bound to the local store once. The
+// dispatcher below routes /api/admin/* to them; analytics/spend take deps
+// (store + a no-op rate limiter — the dispatcher already rate-limits).
+const campaignsHandler = createCampaignsHandler(store);
+const campaignPageHandler = createCampaignPageHandler(store);
+const campaignFormHandler = createCampaignFormHandler(store);
+const leadsHandler = createLeadsHandler(store);
+const settingsHandler = createSettingsHandler(store);
+const adminHandlerDeps = { store, rateLimited: async () => false };
 
 const server = http.createServer(async (req,res) => {
   try {
@@ -153,14 +203,14 @@ const server = http.createServer(async (req,res) => {
     if (url.pathname === '/api/admin/session' && ['POST','DELETE'].includes(req.method)) {
       if (!sameOrigin(req)) return json(res,403,{error:'مصدر الطلب غير مسموح.'});
       if (req.method === 'DELETE') {
-        setAdminSession(req,res,true);
+        await setAdminSession(req,res,true);
         return json(res,200,{ok:true});
       }
       if (rateLimited(req,'admin-login')) return json(res,429,{error:'محاولات كتير في وقت قصير. حاول بعد دقيقة.'});
       const data=await readBody(req);
       if (!tokenMatches(data?.token)) return json(res,401,{error:'رمز الإدارة غير صحيح.'});
-      setAdminSession(req,res);
-      return json(res,200,{ok:true,expiresInSeconds:30*24*60*60});
+      await setAdminSession(req,res);
+      return json(res,200,{ok:true,expiresInSeconds:ADMIN_SESSION_TTL_SECONDS});
     }
     if (url.pathname === '/api/admin/session') { res.setHeader('allow','POST, DELETE'); return json(res,405,{error:'الطريقة غير مسموحة.'}); }
     if (url.pathname === '/api/meta-pixel-config' && req.method === 'GET') {
@@ -178,26 +228,65 @@ const server = http.createServer(async (req,res) => {
       if (result.error) return json(res,400,{error:result.error});
       const suppliedIdempotency = req.headers['idempotency-key'];
       const idempotencyHash = typeof suppliedIdempotency === 'string' ? createHash('sha256').update(suppliedIdempotency).digest('hex') : randomUUID();
-      let savedRecord, duplicate=false;
-      writeQueue = writeQueue.then(async()=>{
-        const records=await readStore();
-        const existing=records.find(item=>item.idempotencyHash===idempotencyHash);
-        if (existing) { savedRecord=existing; duplicate=true; return; }
-        const id=createReference(), createdAt=new Date().toISOString();
-        savedRecord={id,createdAt,idempotencyHash,encrypted:encrypt({...result.value,id,createdAt,screening:{status:'needs_manual_review',reasonCodes:['POLICY_NOT_CONFIGURED'],rulesVersion:'unconfigured'}})};
-        records.unshift(savedRecord);
-        await saveStore(records);
-      });
-      await writeQueue;
+      const id=createReference(), createdAt=new Date().toISOString();
+      // Attribution stamping (Phase 2): campaign resolved from campaignSlug
+      // (falls back to `original`), phone HMAC, attribution metadata only,
+      // form schema version. Applicant answers stay in the encrypted blob.
+      const metadata = await buildLeadMetadata(store, { campaignSlug: data.campaignSlug, phone: result.value.phone, attribution: data.attribution });
+      const record = { id, createdAt, idempotencyHash, encrypted: encrypt({...result.value,id,createdAt,screening:{status:'needs_manual_review',reasonCodes:['POLICY_NOT_CONFIGURED'],rulesVersion:'unconfigured'}}), campaignId: metadata.campaignId, status: 'new', phoneHash: metadata.phoneHash, attribution: metadata.attribution, formSchemaVersion: metadata.formSchemaVersion, score: 0, scoreReasons: [] };
+      const { record: savedRecord, duplicate } = await store.saveLead(record);
       return json(res,duplicate?200:201,{id:savedRecord.id,createdAt:savedRecord.createdAt,...(duplicate?{duplicate:true}:{})});
     }
-    if (url.pathname === '/api/admin/leads' && req.method === 'GET') {
+    // Admin-only preview of a draft page version (Phase 2; the full admin
+    // hub is Phase 3). Reuses the existing session auth. Two paths: the
+    // legacy /admin/preview and /api/admin/preview — the admin session
+    // cookie is scoped to Path=/api/admin, so only the /api/admin/*
+    // path carries it on a plain browser navigation.
+    if ((url.pathname === '/admin/preview' || url.pathname === '/api/admin/preview') && req.method === 'GET') {
+      if (!(await authorized(req))) return json(res,401,{error:'رمز لوحة الإدارة غير صحيح.'});
+      const campaignId = url.searchParams.get('campaign') || '';
+      const version = Number(url.searchParams.get('version') || '0');
+      const campaigns = await store.listCampaigns();
+      const campaign = campaigns.find((c) => c.id === campaignId);
+      if (!campaign) return json(res,404,{error:'الحملة غير موجودة.'});
+      // No version given: preview the latest version (usually a draft).
+      const page = await store.getLandingPage(campaign.id, Number.isFinite(version) && version > 0 ? { version } : { latest: true });
+      if (!page) return json(res,404,{error:'لا توجد نسخة من الصفحة.'});
+      const schema = await store.getFormSchema(campaign.id);
+      return html(res,200,renderCampaignPage({ campaign, page, formSchema: schema }, await loadTemplate()));
+    }
+    // Admin API dispatcher (Phases 3-4): every /api/admin/* route except
+    // /api/admin/session (handled above) and /api/admin/preview (handled
+    // above) delegates to the Phase 3/4 handlers with the local store.
+    // Same-origin + rate limit run once here; the handlers run their own
+    // session authorization (cookie via store.sessionStore, or Bearer).
+    // The old inline /api/admin/leads handler (bulk-decrypt, no
+    // pagination) is replaced by the Phase 3 leads handler.
+    if (url.pathname.startsWith('/api/admin/')) {
       if (!sameOrigin(req)) return json(res,403,{error:'مصدر الطلب غير مسموح.'});
-      if (rateLimited(req,'admin')) return json(res,429,{error:'محاولات كتير في وقت قصير. حاول بعد دقيقة.'});
-      if (!authorized(req)) return json(res,401,{error:'رمز لوحة الإدارة غير صحيح.'});
-      const records=await readStore();
-      const leads=records.map(item=>decrypt(item.encrypted)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-      return json(res,200,{leads});
+      if (rateLimited(req,'admin')) return json(res,429,{error:'طلبات كتير في وقت قصير. حاول بعد دقيقة.'});
+      const adminRoutes = [
+        [/^\/api\/admin\/campaigns\/[^/]+\/page(\/.*)?$/, campaignPageHandler],
+        [/^\/api\/admin\/campaigns\/[^/]+\/form(\/.*)?$/, campaignFormHandler],
+        [/^\/api\/admin\/campaigns(\/.*)?$/, campaignsHandler],
+        [/^\/api\/admin\/leads(\/.*)?$/, leadsHandler],
+        [/^\/api\/admin\/analytics$/, (req2, res2) => analyticsHandler(req2, res2, adminHandlerDeps)],
+        [/^\/api\/admin\/spend$/, (req2, res2) => spendHandler(req2, res2, adminHandlerDeps)],
+        [/^\/api\/admin\/settings(\/.*)?$/, settingsHandler],
+      ];
+      for (const [pattern, h] of adminRoutes) {
+        if (pattern.test(url.pathname)) return h(req, res);
+      }
+      return json(res,404,{error:'المسار غير موجود.'});
+    }
+    // Published campaign landing page. Unknown slug, draft, or paused
+    // campaign -> 404 for the public.
+    const campaignMatch = url.pathname.match(/^\/c\/([A-Za-z0-9_-]+)$/);
+    if (campaignMatch && req.method === 'GET') {
+      const campaign = await getPublishedCampaign(store, campaignMatch[1]);
+      if (!campaign) return html(res,404,notFoundHtml());
+      const pageData = await getCampaignPage(store, campaign);
+      return html(res,200,renderCampaignPage(pageData, await loadTemplate()));
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res,404,{error:'المسار غير موجود.'});
     const requested = url.pathname === '/admin' ? 'dashboard.html' : decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname).replace(/^\/+/, '');
@@ -205,6 +294,7 @@ const server = http.createServer(async (req,res) => {
     if (!allowed.has(requested)) return json(res,404,{error:'الملف غير موجود.'});
     const content=await readFile(path.join(root,requested));
     const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png'};
+    applySecurityHeaders(res);
     res.writeHead(200,{'content-type':types[path.extname(requested)] || 'application/octet-stream','cache-control':'no-cache','x-content-type-options':'nosniff','referrer-policy':'same-origin','x-frame-options':'DENY'});
     if (req.method === 'HEAD') return res.end();
     res.end(content);
