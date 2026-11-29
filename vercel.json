@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/c/:slug",
-      "destination": "/api/router?__route=campaign-page&slug=:slug"
+      "destination": "/api/router.js?__route=campaign-page&slug=:slug"
     },
     {
       "source": "/admin",
@@ -10,7 +10,7 @@
     },
     {
       "source": "/api/:path*",
-      "destination": "/api/router?__route=:path*"
+      "destination": "/api/router.js?__route=:path*"
     }
   ],
   "headers": [
