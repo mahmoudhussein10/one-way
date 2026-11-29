@@ -375,8 +375,10 @@ test('SIMULATED: migration text contains the RLS statements (static check only â
   assert.equal(anonPolicies.length, 0, 'SIMULATED: anon must have no policies');
   assert.ok(migrationSql.includes('create or replace function public.current_profile_role()'),
     'SIMULATED: role helper function must be defined in the migration');
-  assert.ok(migrationSql.includes('grant all on all tables in schema public to service_role'),
-    'SIMULATED: service_role grant must be present in the migration');
+  assert.ok(/grant all on public\.profiles,[\s\S]*?public\.audit_log to service_role/i.test(migrationSql),
+    'SIMULATED: explicit platform-table service_role grant must be present');
+  assert.ok(!/revoke all on all tables in schema public/i.test(migrationSql),
+    'SIMULATED: unrelated existing table grants must be preserved');
   console.log(`SIMULATED: static text check â€” RLS on 16 tables, ${policyCount} policies, anon has none (enforcement NOT tested)`);
 });
 

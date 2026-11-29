@@ -1,0 +1,4 @@
+.website-field { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.field[hidden] { display: none; }
+.field select, .field textarea { display: block; width: 100%; min-height: 48px; border: 1px solid #bbb; border-radius: 12px; padding: 12px; font: inherit; background: #fff; color: #202020; }
+.field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }

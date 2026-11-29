@@ -69,12 +69,15 @@
       <section class="hub-section" id="section-page" hidden>
         <div class="card">
           <h2>منشئ صفحة الهبوط</h2>
+          <a id="pagePreviewLink" class="secondary-button link-btn" target="_blank" rel="noopener" hidden>معاينة المسودة</a>
           <label>الحملة
             <select id="pageCampaignSelect"></select>
           </label>
           <form id="pageForm" class="form-grid">
             <label>العنوان الرئيسي<input id="pageHeadline" /></label>
             <label>العنوان الفرعي<input id="pageSubheadline" /></label>
+            <label>مسار الصورة على الموقع<input id="pageHeroImage" dir="ltr" placeholder="/public-logo.png" /></label>
+            <label>نص زر الطلب<input id="pageButtonText" placeholder="ابدأ طلبك الآن" /></label>
             <label>النص التعريفي<textarea id="pageText" rows="3"></textarea></label>
             <label>العرض<input id="pageOffer" /></label>
             <label>المميزات (ميزة في كل سطر)<textarea id="pageBenefits" rows="4"></textarea></label>
@@ -129,6 +132,9 @@
         <div class="card">
           <h2>الطلبات الواردة</h2>
           <form id="leadFilters" class="form-grid filters-grid">
+            <label>بحث بالاسم أو الهاتف أو المرجع<input id="filterSearch" /></label>
+            <label>مفتاح إجابة النموذج<input id="filterAnswerKey" dir="ltr" placeholder="مثال: city" /></label>
+            <label>تحتوي الإجابة على<input id="filterAnswerValue" /></label>
             <label>الحملة<select id="filterCampaign"><option value="">كل الحملات</option></select></label>
             <label>الحالة
               <select id="filterStatus"><option value="">كل الحالات</option></select>
@@ -139,8 +145,9 @@
             <label>إلى تاريخ<input id="filterTo" type="date" /></label>
             <button class="primary-button" type="submit">تطبيق الفلاتر</button>
             <button id="exportCsvBtn" class="secondary-button" type="button">تصدير CSV</button>
+            <label class="check-label"><input id="exportAnswers" type="checkbox" /> تضمين بيانات الاتصال وإجابات العملاء في التصدير</label>
           </form>
-          <p class="muted small">الفلاتر تعتمد على البيانات الوصفية فقط؛ البحث داخل إجابات المتقدمين غير متاح بالتصميم (الخصوصية).</p>
+          <p class="muted small">البحث في الأسماء والهواتف والإجابات متاح للمالك والمدير. حدد الحملة أو الفترة للبحث في ٥٠٠٠ طلب كحد أقصى.</p>
           <div class="bulk-bar" id="bulkBar" hidden>
             <span id="bulkCount"></span>
             <select id="bulkStatus"><option value="">تغيير الحالة إلى…</option></select>

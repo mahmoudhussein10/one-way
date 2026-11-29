@@ -413,7 +413,13 @@ alter table public.audit_log enable row level security;
 -- its policies may allow (policies still scope every row); service_role
 -- gets everything. (Grants alone grant nothing under RLS without a
 -- matching policy, and policies alone grant nothing without a grant.)
-revoke all on all tables in schema public from anon, authenticated;
+-- Limit privilege changes to platform-owned tables; preserve unrelated
+-- objects that may already exist in the production public schema.
+revoke all on public.profiles, public.campaigns, public.landing_pages,
+  public.landing_page_versions, public.form_schemas, public.form_schema_versions,
+  public.leads, public.lead_events, public.lead_notes, public.lead_tags,
+  public.lead_tag_links, public.scoring_rules, public.ad_spend,
+  public.admin_sessions, public.audit_log from anon, authenticated;
 grant select, insert, update, delete on public.profiles to authenticated;
 grant select, insert, update, delete on public.campaigns to authenticated;
 grant select, insert, update, delete on public.landing_pages to authenticated;
@@ -428,7 +434,11 @@ grant select, insert, delete on public.lead_tag_links to authenticated;
 grant select, insert, update, delete on public.scoring_rules to authenticated;
 grant select, insert, update, delete on public.ad_spend to authenticated;
 grant select on public.audit_log to authenticated;
-grant all on all tables in schema public to service_role;
+grant all on public.profiles, public.campaigns, public.landing_pages,
+  public.landing_page_versions, public.form_schemas, public.form_schema_versions,
+  public.leads, public.lead_events, public.lead_notes, public.lead_tags,
+  public.lead_tag_links, public.scoring_rules, public.ad_spend,
+  public.admin_sessions, public.audit_log to service_role;
 
 -- --- profiles: own row always; owner/administrator see and manage all. ---
 drop policy if exists profiles_select on public.profiles;
@@ -442,10 +452,11 @@ create policy profiles_insert on public.profiles for insert to authenticated
 
 drop policy if exists profiles_update on public.profiles;
 create policy profiles_update on public.profiles for update to authenticated
-  using (id = auth.uid()
-    or public.current_profile_role() in ('owner', 'administrator'))
-  with check (id = auth.uid()
-    or public.current_profile_role() in ('owner', 'administrator'));
+  -- A self-row condition also permits changing the role column. Until
+  -- separate safe profile editing exists, staff profile writes belong
+  -- exclusively to the owner/admin role-management path.
+  using (public.current_profile_role() in ('owner', 'administrator'))
+  with check (public.current_profile_role() in ('owner', 'administrator'));
 
 -- --- campaigns: read for staff roles (media_buyer: own only); write for
 -- owner / administrator / sales_manager, media_buyer own only; delete for

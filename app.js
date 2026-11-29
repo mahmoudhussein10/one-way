@@ -1,4 +1,8 @@
 const answers = { name: '', phone: '', workType: '', workDetail: '', employmentSector: '', workplaceType: '', workplaceTypeOther: '', jobTitle: '', jobTitleOther: '', workAddress: '', creditHistory: '', consent: false };
+if (document.body.dataset.primary) {
+  document.documentElement.style.setProperty('--orange', document.body.dataset.primary);
+  document.documentElement.style.setProperty('--orange-deep', document.body.dataset.deep);
+}
 const form = document.querySelector('#stepContent');
 const formError = document.querySelector('#formError');
 const workTypes = [
@@ -59,19 +63,21 @@ const workDetailPrompts = {
 // The idempotency key survives a page refresh (sessionStorage) so a
 // resubmission after a refresh does not create a duplicate lead. It is
 // cleared on success and a fresh key is issued for any later submission.
+const formCampaignSlug=document.querySelector('#wizard')?.dataset?.campaignSlug || 'original';
+const idempotencyStorageKey=formCampaignSlug==='original'?'owf_idempotency_key':`owf_idempotency_key:${formCampaignSlug}`;
 function loadIdempotencyKey() {
   try {
-    const saved = sessionStorage.getItem('owf_idempotency_key');
+    const saved = sessionStorage.getItem(idempotencyStorageKey);
     if (saved) return saved;
     const fresh = crypto.randomUUID();
-    sessionStorage.setItem('owf_idempotency_key', fresh);
+    sessionStorage.setItem(idempotencyStorageKey, fresh);
     return fresh;
   } catch {
     return crypto.randomUUID();
   }
 }
 function resetIdempotencyKey() {
-  try { sessionStorage.removeItem('owf_idempotency_key'); } catch { /* in-memory key below still rotates */ }
+  try { sessionStorage.removeItem(idempotencyStorageKey); } catch { /* in-memory key below still rotates */ }
   idempotencyKey = loadIdempotencyKey();
 }
 let idempotencyKey = loadIdempotencyKey();

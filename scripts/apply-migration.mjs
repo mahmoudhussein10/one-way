@@ -96,8 +96,8 @@ for (const sqlFile of files) {
   console.log(`Applying ${sqlFile} ...`);
   const result = spawnSync(
     'psql',
-    [databaseUrl, '-v', 'ON_ERROR_STOP=1', '-q', '-f', sqlFile],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    ['-v', 'ON_ERROR_STOP=1', '-q', '-f', sqlFile],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PGDATABASE: databaseUrl } },
   );
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);

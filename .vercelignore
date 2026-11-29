@@ -1,0 +1,10 @@
+.recovery/
+.local/
+data/
+.env
+.env.*
+!.env.example
+*.test.mjs
+scripts/
+docs/
+node_modules/

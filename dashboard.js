@@ -123,6 +123,8 @@ function pageContentFromForm() {
   return {
     headline: $('#pageHeadline').value.trim(),
     subheadline: $('#pageSubheadline').value.trim(),
+    heroImage: $('#pageHeroImage').value.trim(),
+    buttonText: $('#pageButtonText').value.trim(),
     text: $('#pageText').value.trim(),
     offer: $('#pageOffer').value.trim(),
     benefits: $('#pageBenefits').value.split('\n').map((s) => s.trim()).filter(Boolean),
@@ -138,10 +140,12 @@ function pageContentFromForm() {
 function fillPageForm(content = {}) {
   $('#pageHeadline').value = content.headline || '';
   $('#pageSubheadline').value = content.subheadline || '';
+  $('#pageHeroImage').value = content.heroImage || '';
+  $('#pageButtonText').value = content.buttonText || '';
   $('#pageText').value = content.text || '';
-  $('#pageOffer').value = content.offer || '';
+  $('#pageOffer').value = typeof content.offer === 'string' ? content.offer : [content.offer?.amount, content.offer?.term].filter(Boolean).join(' — ');
   $('#pageBenefits').value = (content.benefits || []).join('\n');
-  $('#pageFaq').value = (content.faq || []).map((f) => `${f.q} | ${f.a}`).join('\n');
+  $('#pageFaq').value = (content.faq || []).map((f) => `${f.q || f.question || ''} | ${f.a || f.answer || ''}`).join('\n');
   if (content.colors?.primary) $('#pageColor').value = content.colors.primary;
   $('#pageContactPhone').value = content.contact?.phone || '';
   $('#pageContactWhatsapp').value = content.contact?.whatsapp || '';
@@ -149,6 +153,9 @@ function fillPageForm(content = {}) {
 }
 
 async function loadPage(campaignId) {
+  const preview=$('#pagePreviewLink');
+  preview.href=`/api/admin/preview?campaign=${encodeURIComponent(campaignId || $('#pageCampaignSelect').value)}`;
+  preview.hidden=false;
   const id = campaignId || $('#pageCampaignSelect').value;
   if (!id) return;
   selectedCampaignId = id;
@@ -205,7 +212,11 @@ async function loadForm(campaignId) {
   if (!id) return;
   selectedCampaignId = id;
   const { result } = await api(`/api/admin/campaigns/${id}/form`);
-  formFields = result.schema?.fields || [];
+  formFields = (result.schema?.fields || []).map(f=>{
+    const options=f.options?.length ? f.options : f.optionsBySector ? [...new Set(Object.values(f.optionsBySector).flat().map(o=>typeof o==='object'?o.value:o))] : [];
+    const conditions={employmentSector:{field:'workType',equals:'employee'},workplaceType:{field:'workType',equals:'employee'},workplaceTypeOther:{field:'workplaceType',equals:'other'},jobTitle:{field:'workType',equals:'employee'},workDetail:{field:'workType',notEquals:'employee'}};
+    return {...f,key:f.key || f.name,type:f.type==='choice'?(options.length?'select':'text'):f.type==='tel'?'phone':f.type,options:options.map(o=>typeof o==='object'?o.value:o),showIf:f.showIf || f.showWhen || (f.name?conditions[f.name]:undefined)};
+  });
   renderFormFields();
   $('#formVersions').innerHTML = (result.versions || []).map((v) => `<div class="version-row"><span>نسخة ${escapeHtml(v.version)} — ${escapeHtml(dateText(v.created_at))}</span>
     <button type="button" class="secondary-button" data-rollback="${escapeHtml(v.version)}">استرجاع</button></div>`).join('') || '<p class="muted">لا توجد نسخ بعد.</p>';
@@ -250,6 +261,8 @@ $('#saveFormBtn').addEventListener('click', async () => {
 // --------------------------------------------------------------------- CRM ---
 function leadFiltersQuery() {
   const q = new URLSearchParams();
+  if ($('#filterSearch').value.trim()) q.set('q',$('#filterSearch').value.trim());
+  if ($('#filterAnswerKey').value.trim()) {q.set('answer_key',$('#filterAnswerKey').value.trim());q.set('answer_value',$('#filterAnswerValue').value.trim());}
   if ($('#filterCampaign').value) q.set('campaign', $('#filterCampaign').value);
   if ($('#filterStatus').value) q.set('status', $('#filterStatus').value);
   if ($('#filterAssignee').value.trim()) q.set('assignee', $('#filterAssignee').value.trim());
@@ -320,7 +333,9 @@ $('#exportCsvBtn').addEventListener('click', async () => {
   clearError();
   try {
     const qs = leadFiltersQuery();
-    const response = await fetch(`/api/admin/leads/export.csv${qs ? `?${qs}` : ''}`, { credentials: 'same-origin' });
+    const exportQuery=new URLSearchParams(qs);
+    if ($('#exportAnswers').checked) exportQuery.set('include_answers','true');
+    const response = await fetch(`/api/admin/leads/export.csv?${exportQuery}`, { credentials: 'same-origin' });
     if (response.status === 401) { showLogin(); return; }
     if (!response.ok) throw new Error('تعذر التصدير.');
     const blob = await response.blob();
@@ -364,6 +379,7 @@ async function openLead(id) {
         <div class="lead-field"><span>طبيعة الشغل</span><strong>${escapeHtml(answers.workTypeLabel || answers.workType || '—')}${answers.workDetail ? ` — ${escapeHtml(answers.workDetail)}` : ''}</strong></div>
         <div class="lead-field"><span>عنوان الشغل</span><strong>${escapeHtml(answers.workAddress || '—')}</strong></div>
         <div class="lead-field"><span>سجل السداد (حسب إفادة العميل)</span><strong>${escapeHtml(answers.creditHistoryLabel || answers.creditHistory || '—')}</strong></div>
+        ${Object.entries(answers).filter(([k])=>!['id','createdAt','screening','name','phone','workType','workTypeLabel','workDetail','workAddress','creditHistory','creditHistoryLabel','consentAt'].includes(k)).map(([k,v])=>`<div class="lead-field"><span>${escapeHtml(k)}</span><strong>${escapeHtml(typeof v==='object'?JSON.stringify(v):v)}</strong></div>`).join('')}
         <div class="lead-field"><span>النقاط</span><strong>${escapeHtml(lead.score ?? 0)} (${escapeHtml(SCORE_BAND_LABELS[lead.score_band || 'low'])})</strong></div>
       </div>
       <p class="screening-note">التقييم للترتيب فقط — not a final lending decision; human review required. إجابة الآي سكور من العميل فقط؛ لا يوجد استعلام ائتماني أو قرار أهلية آلي.</p>

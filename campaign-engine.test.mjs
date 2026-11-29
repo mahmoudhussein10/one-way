@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import vm from 'node:vm';
 import { createLocalStore, ORIGINAL_FORM_FIELDS } from './lib/store.js';
@@ -19,7 +20,7 @@ import { phoneHash } from './lib/phone-lookup.js';
 process.env.LEADS_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
 process.env.PHONE_LOOKUP_SECRET = 'test-lookup-secret';
 
-const root = new URL('.', import.meta.url).pathname;
+const root = fileURLToPath(new URL('.', import.meta.url));
 const template = await loadTemplate();
 
 async function tempStore() {
@@ -242,7 +243,7 @@ test('render applies campaign offer, benefits, faq, and colors', async () => {
     assert.match(html, /موافقة سريعة/);
     assert.match(html, /بدون مصاريف خفية/);
     assert.match(html, /إزاي أقدم؟/);
-    assert.ok(html.includes('--orange:#123456'));
+    assert.ok(html.includes('data-primary="#123456"'));
     assert.ok(html.includes('data-campaign-slug="offer"'));
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -329,7 +330,7 @@ test('smoke: local server serves / (200), /c/original (200), /c/does-not-exist (
   const dir = await mkdtemp(path.join(tmpdir(), 'owf-p2-smoke-'));
   const port = 34700 + Math.floor(Math.random() * 500);
   const key = Buffer.alloc(32, 9).toString('base64');
-  const child = spawn('node', ['server.mjs'], {
+  const child = spawn(process.execPath, ['server.mjs'], {
     cwd: root,
     env: {
       ...process.env,

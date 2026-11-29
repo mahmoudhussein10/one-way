@@ -92,9 +92,10 @@ test('security headers include the full CSP and framing denial', () => {
 });
 
 test('idempotency key persists in sessionStorage and rotates on success', () => {
-  assert.ok(appSource.includes("sessionStorage.getItem('owf_idempotency_key')"));
-  assert.ok(appSource.includes("sessionStorage.setItem('owf_idempotency_key'"));
-  assert.ok(appSource.includes("sessionStorage.removeItem('owf_idempotency_key')"));
+  assert.ok(appSource.includes('sessionStorage.getItem(idempotencyStorageKey)'));
+  assert.ok(appSource.includes('sessionStorage.setItem(idempotencyStorageKey'));
+  assert.ok(appSource.includes('sessionStorage.removeItem(idempotencyStorageKey)'));
+  assert.ok(appSource.includes('owf_idempotency_key:${formCampaignSlug}'));
   const successCheck = appSource.indexOf("if (typeof result.id !== 'string'");
   assert.ok(successCheck >= 0);
   const resetCall = appSource.indexOf('resetIdempotencyKey();', successCheck);

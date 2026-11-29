@@ -67,6 +67,7 @@ export function validateFormSchema(body = {}) {
     }
     if (keys.has(field.key)) return { error: `حقل مكرر: ${field.key}.` };
     keys.add(field.key);
+    if (['website','campaignSlug','attribution','id','createdAt','screening','consentAt','__proto__','constructor','prototype'].includes(field.key)) return { error: 'مفتاح حقل محجوز.' };
     if (!FORM_FIELD_TYPES.includes(field.type)) return { error: `نوع الحقل غير صحيح: ${field.type}.` };
     if (typeof field.label !== 'string' || !field.label.trim()) return { error: `الحقل ${field.key} يحتاج عنوانًا.` };
     if (['select', 'radio'].includes(field.type) && (!Array.isArray(field.options) || field.options.length === 0)) {
@@ -76,7 +77,7 @@ export function validateFormSchema(body = {}) {
       if (typeof field.showIf !== 'object' || typeof field.showIf.field !== 'string') {
         return { error: `الشرط (show-if) للحقل ${field.key} غير صحيح.` };
       }
-      if (field.showIf.equals === undefined && field.showIf.notEquals === undefined && field.showIf.in === undefined) {
+      if (field.showIf.equals === undefined && field.showIf.notEquals === undefined && field.showIf.in === undefined && field.showIf.exists !== true) {
         return { error: `الشرط (show-if) للحقل ${field.key} يحتاج قيمة مقارنة.` };
       }
     }

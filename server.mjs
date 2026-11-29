@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
 import { applySecurityHeaders, createAdminSession, memorySessionStore, revokeAdminSession, validateAdminSession, ADMIN_SESSION_TTL_SECONDS } from './lib/server-api.js';
-import { createLocalStore } from './lib/store.js';
+import { createLocalStore, createSupabaseStore } from './lib/store.js';
+import { normalizeForCampaign } from './lib/form-submission.js';
 import { buildLeadMetadata, getCampaignPage, getPublishedCampaign } from './lib/campaign-engine.js';
 import { loadTemplate, renderCampaignPage } from './lib/render.js';
 import { createCampaignsHandler } from './api/admin/campaigns.js';
@@ -184,7 +185,9 @@ if (process.env.LEADS_FILE) {
   storeOptions.leadsPath = path.join(dataDir, 'leads.json');
   storeOptions.platformPath = path.join(dataDir, 'platform.json');
 }
-const store = createLocalStore(root, storeOptions);
+if (process.env.LOCAL_POSTGRES_PREVIEW === '1' && !['127.0.0.1','localhost','[::1]'].includes(new URL(process.env.SUPABASE_URL).hostname)) throw new Error('LOCAL_POSTGRES_PREVIEW requires a loopback REST endpoint.');
+const store = process.env.LOCAL_POSTGRES_PREVIEW === '1' ? createSupabaseStore() : createLocalStore(root, storeOptions);
+if (process.env.LOCAL_POSTGRES_PREVIEW === '1') store.sessionStore=adminSessions;
 
 // Admin API handlers (Phases 3-4), bound to the local store once. The
 // dispatcher below routes /api/admin/* to them; analytics/spend take deps
@@ -224,7 +227,7 @@ const server = http.createServer(async (req,res) => {
       if (rateLimited(req)) return json(res,429,{error:'طلبات كتير في وقت قصير. حاول بعد دقيقة.'});
       const data = await readBody(req);
       if (data.website) return json(res,400,{error:'تعذر التحقق من الطلب.'});
-      const result = normalizeSubmission(data);
+      const result = await normalizeForCampaign(store, data);
       if (result.error) return json(res,400,{error:result.error});
       const suppliedIdempotency = req.headers['idempotency-key'];
       const idempotencyHash = typeof suppliedIdempotency === 'string' ? createHash('sha256').update(suppliedIdempotency).digest('hex') : randomUUID();
@@ -290,10 +293,10 @@ const server = http.createServer(async (req,res) => {
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res,404,{error:'المسار غير موجود.'});
     const requested = url.pathname === '/admin' ? 'dashboard.html' : decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname).replace(/^\/+/, '');
-    const allowed = new Set(['index.html','styles.css','app.js','tracking.js','dashboard.html','dashboard.css','dashboard.js','public-logo.png']);
-    if (!allowed.has(requested)) return json(res,404,{error:'الملف غير موجود.'});
+    const allowed = new Set(['index.html','styles.css','app.js','campaign-form.js','campaign.css','tracking.js','dashboard.html','dashboard.css','dashboard.js','public-logo.png']);
+    if (!allowed.has(requested) && !/^images\/[a-zA-Z0-9_-]+\.(png|jpe?g|webp|avif)$/.test(requested)) return json(res,404,{error:'الملف غير موجود.'});
     const content=await readFile(path.join(root,requested));
-    const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png'};
+    const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.avif':'image/avif'};
     applySecurityHeaders(res);
     res.writeHead(200,{'content-type':types[path.extname(requested)] || 'application/octet-stream','cache-control':'no-cache','x-content-type-options':'nosniff','referrer-policy':'same-origin','x-frame-options':'DENY'});
     if (req.method === 'HEAD') return res.end();

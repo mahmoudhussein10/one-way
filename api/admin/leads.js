@@ -1,4 +1,5 @@
 import { decrypt, json, requestError, sameOrigin } from '../../lib/server-api.js';
+import { queryCustomers, customersCsv } from '../../lib/customer-query.js';
 import {
   applyLeadFilters, buildLeadsCsv, can, decryptLeadAnswers, defaultStore,
   findDuplicates, guard, listSafeLead, paginate, parseLeadFilters,
@@ -103,6 +104,15 @@ export function createLeadsHandler(store) {
           return null;
         });
         if (!filters) return;
+        if (query.include_answers === 'true' || query.q || query.answer_key) {
+          if (!['owner','administrator'].includes(caller.role)) return json(res,403,{error:'تصدير بيانات العملاء متاح للمالك أو المدير فقط.'});
+          const rows = await queryCustomers(store,filters,query,{includeAnswers:query.include_answers === 'true'});
+          await store.audit(caller.id,'customer_data_exported','leads',null,{count:rows.length});
+          res.setHeader('content-type','text/csv; charset=utf-8');
+          res.setHeader('content-disposition','attachment; filename="customers-export.csv"');
+          res.setHeader('cache-control','no-store');res.statusCode=200;
+          return res.end(query.include_answers === 'true' ? customersCsv(rows) : buildLeadsCsv(rows));
+        }
         const all = [];
         let exportPage = 1;
         for (;;) {
@@ -168,6 +178,11 @@ export function createLeadsHandler(store) {
           return null;
         });
         if (!filters) return;
+        if (query.q || query.answer_key) {
+          if (!['owner','administrator'].includes(caller.role)) return json(res,403,{error:'البحث في بيانات العملاء متاح للمالك أو المدير فقط.'});
+          const matches=await queryCustomers(store,filters,query);
+          return json(res,200,{leads:matches.slice(offset,offset+perPage),pagination:paginate(matches.length,page,perPage)});
+        }
         const result = await store.listLeads({ filters, page, perPage });
         let leads = [];
         let total = null;

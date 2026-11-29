@@ -10,6 +10,8 @@
 -- staff roles; writes for owner / administrator only. service_role has full
 -- access (the API uses the secret key).
 
+begin;
+
 create table if not exists public.settings (
   key text primary key,
   value jsonb not null default '{}'::jsonb,
@@ -32,3 +34,5 @@ drop policy if exists settings_write on public.settings;
 create policy settings_write on public.settings for all to authenticated
   using (public.current_profile_role() in ('owner', 'administrator'))
   with check (public.current_profile_role() in ('owner', 'administrator'));
+
+commit;

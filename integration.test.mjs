@@ -48,9 +48,9 @@ if (!DATABASE_URL) {
   process.exit(0);
 }
 
-if (/supabase\.co|pooler\.supabase\.com/i.test(DATABASE_URL)) {
-  console.log('SKIPPED: DATABASE_URL points at a hosted Supabase project; this suite targets a local scratch Postgres only.');
-  process.exit(0);
+if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(DATABASE_URL).hostname)) {
+  console.error('REFUSED: integration tests require a loopback scratch PostgreSQL database.');
+  process.exit(1);
 }
 
 const root = join(dirname(fileURLToPath(import.meta.url)));
@@ -309,6 +309,11 @@ test('real DB: RLS per role (anon gets nothing)', async (t) => {
     return rows.map((r) => r.id);
   });
   assert.deepEqual(agentSees, ['int-rls-1'], 'real DB: sales_agent must see only assigned leads');
+  const selfPromotion = await asRole('authenticated', AGENT_ID, async () => {
+    const { rowCount } = await q("update public.profiles set role = 'owner' where id = $1", [AGENT_ID]);
+    return rowCount;
+  });
+  assert.equal(selfPromotion, 0, 'real DB: a sales agent must not promote their own profile to owner');
   const analystSees = await asRole('authenticated', ANALYST_ID, async () => {
     const { rows } = await q("select id from public.leads where id in ('int-rls-1','int-rls-2') order by id");
     return rows.map((r) => r.id);

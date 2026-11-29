@@ -1,6 +1,8 @@
-# One Way Finance lead funnel
+# One Way Finance advertising platform
 
 An Arabic-first RTL landing page and compact lead dashboard. Local development uses the encrypted JSON store in `server.mjs`; Vercel deployment uses serverless API routes backed by Supabase Postgres.
+
+Current recovery and independently verified results: [Takeover readiness](docs/TAKEOVER_READINESS.md). Older phase logs are retained as historical evidence.
 
 ## Local development
 
@@ -16,7 +18,7 @@ Open `http://127.0.0.1:3000/` for the form and `/admin` for the dashboard. Local
 
 ## Supabase and Vercel deployment
 
-1. Create a Supabase project in a region close to the intended customers. In the Supabase SQL Editor, run `supabase/setup.sql`. It enables RLS, grants the backend role access, and creates a database-backed request limiter.
+1. Use the EXISTING Supabase project `cbcuedwxnjmwcazdlmiy`. Do not create a replacement database. Follow `docs/TAKEOVER_READINESS.md` and `docs/PRODUCTION_MIGRATION_RUNBOOK.md`; resume, inspect and verify backups before owner-approved production migrations.
 2. In Supabase project settings, copy the project URL and a server-side Secret API key (`sb_secret_...`). Never put this key in browser code or commit it.
 3. Deploy this repository to Vercel. Vercel serves the static page and runs `api/leads.js` and `api/admin/leads.js` as serverless functions. The `/admin` rewrite is in `vercel.json`.
 4. Before switching traffic, migrate existing local leads with `node --env-file=.env scripts/migrate-local-leads.mjs`. Set the same `LEADS_ENCRYPTION_KEY` in Vercel that currently encrypts the local records; changing it before re-encrypting existing leads will make them unreadable.

@@ -1,6 +1,7 @@
 import { createReference, encrypt, json, newIdempotencyHash, normalizeSubmission, rateLimited, readJson, requestError, sameOrigin, supabase } from '../lib/server-api.js';
 import { createSupabaseStore } from '../lib/store.js';
 import { buildLeadMetadata } from '../lib/campaign-engine.js';
+import { normalizeForCampaign } from '../lib/form-submission.js';
 
 export default async function handler(req,res) {
   if (req.method !== 'POST') { res.setHeader('allow','POST'); return json(res,405,{error:'الطريقة غير مسموحة.'}); }
@@ -9,7 +10,7 @@ export default async function handler(req,res) {
     if (await rateLimited(req,'leads')) return json(res,429,{error:'طلبات كتير في وقت قصير. حاول بعد دقيقة.'});
     const data=await readJson(req);
     if (data.website) return json(res,400,{error:'تعذر التحقق من الطلب.'});
-    const normalized=normalizeSubmission(data);
+    const normalized=await normalizeForCampaign(createSupabaseStore(),data);
     if (normalized.error) return json(res,400,{error:normalized.error});
 
     const supplied=req.headers['idempotency-key'];

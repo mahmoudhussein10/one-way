@@ -1,5 +1,7 @@
 # Deployment Readiness Review — One Way Finance Centralized Advertising Platform
 
+> Current takeover findings and gates: [TAKEOVER_READINESS.md](TAKEOVER_READINESS.md). This historical document contains earlier environment assumptions; use the current report where they differ.
+
 **Date:** 2026-11-29 (Phase 5 QA; GAP-1–GAP-4 fixed the same day — see below)
 **Branch:** `feature/centralized-platform` (Phase 5 QA merged; fixes committed on top)
 **Reviewer:** Phase 5 QA agent (this branch only; no production access, no deploy)

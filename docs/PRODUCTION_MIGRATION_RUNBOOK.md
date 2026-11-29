@@ -1,5 +1,7 @@
 # Production Migration & Rollback Runbook — One Way Finance Platform
 
+> Current takeover findings and gates: [TAKEOVER_READINESS.md](TAKEOVER_READINESS.md). This historical document contains earlier environment assumptions; use the current report where they differ.
+
 **Scope:** upgrade the EXISTING Supabase project ("one way",
 `cbcuedwxnjmwcazdlmiy`) and the EXISTING Vercel deployment in place.
 No new project, no data migration elsewhere, no production step without

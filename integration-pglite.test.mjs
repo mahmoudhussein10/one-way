@@ -385,6 +385,11 @@ test('REAL (PGlite): RLS per role — anon gets nothing, staff see only their sc
     return rowCount;
   });
   assert.equal(allowedUpdate, 1, 'REAL (PGlite): sales_agent must be able to update their assigned lead');
+  const selfPromotion = await asRole('authenticated', AGENT_ID, async () => {
+    const { rowCount } = await q("update public.profiles set role = 'owner' where id = $1", [AGENT_ID]);
+    return rowCount;
+  });
+  assert.equal(selfPromotion, 0, 'REAL (PGlite): sales_agent must not promote themselves to owner');
   console.log('REAL (PGlite): RLS verified — anon 0, no-profile 0, owner all, agent own only, analyst all, buyer own-campaign only, agent cannot update unassigned');
 });
 

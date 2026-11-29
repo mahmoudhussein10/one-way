@@ -10,7 +10,9 @@
     "test:integration": "node integration.test.mjs",
     "test:integration:pglite": "node integration-pglite.test.mjs",
     "test:e2e": "node scripts/e2e-local.mjs",
-    "test:probe": "node scripts/qa-live-probe.mjs"
+    "test:probe": "node scripts/qa-live-probe.mjs",
+    "test:mvp": "node mvp.test.mjs",
+    "test:rest": "node scripts/e2e-rest.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",

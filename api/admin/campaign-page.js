@@ -26,7 +26,7 @@ function stripPrefix(segments) {
   return s;
 }
 
-const PAGE_KEYS = ['headline', 'subheadline', 'text', 'offer', 'benefits', 'faq', 'colors', 'contact', 'thankYou'];
+const PAGE_KEYS = ['headline', 'subheadline', 'text', 'offer', 'benefits', 'faq', 'colors', 'contact', 'thankYou', 'heroImage', 'buttonText'];
 
 function validatePageContent(content) {
   if (!content || typeof content !== 'object' || Array.isArray(content)) {
@@ -35,6 +35,10 @@ function validatePageContent(content) {
   for (const key of Object.keys(content)) {
     if (!PAGE_KEYS.includes(key)) return { error: `حقل غير معروف في محتوى الصفحة: ${key}.` };
   }
+  for (const key of ['headline', 'subheadline', 'text', 'thankYou', 'heroImage', 'buttonText']) {
+    if (content[key] !== undefined && (typeof content[key] !== 'string' || content[key].length > 5000)) return { error: 'نص الصفحة غير صحيح.' };
+  }
+  if (content.heroImage && !/^\/(?!\/)/.test(content.heroImage)) return { error: 'استخدم مسار صورة من هذا الموقع يبدأ بـ /.' };
   if (content.benefits !== undefined && (!Array.isArray(content.benefits) || content.benefits.some((b) => typeof b !== 'string'))) {
     return { error: 'قائمة المميزات يجب أن تكون نصوصًا.' };
   }
