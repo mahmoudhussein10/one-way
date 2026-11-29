@@ -10,14 +10,21 @@ import form from '../api/admin/campaign-form.js';
 import preview from '../api/admin/preview.js';
 import submit from '../api/leads.js';
 import leads from '../api/admin/leads.js';
+import router from '../api/router.js';
 
 if(process.env.LOCAL_POSTGRES_PREVIEW!=='1' || !['127.0.0.1','localhost','[::1]'].includes(new URL(process.env.SUPABASE_URL || 'http://invalid').hostname)) throw Error('Requires LOCAL_POSTGRES_PREVIEW=1 and a loopback PostgREST endpoint. No tests run.');
 let cookie='', checks=0;
 async function call(handler,method,url,body,{auth=true,key}={}) {
   const headers={host:'127.0.0.1:3001',origin:'http://127.0.0.1:3001','content-type':'application/json',...(auth&&cookie?{cookie}:{}),...(key?{'idempotency-key':key}:{})};
   const req={method,url,body,headers,socket:{remoteAddress:'127.0.0.10'}};
+  if(process.env.REST_ROUTER_TEST==='1') {
+    const original=new URL(url,'http://localhost');
+    original.searchParams.set('__route',original.pathname.replace(/^\/api\//,''));
+    req.url='/api/router'+original.search;
+    req.query=Object.fromEntries(original.searchParams);
+  }
   const res={statusCode:200,headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v;},end(text){this.text=text;}};
-  await handler(req,res);let json;try{json=JSON.parse(res.text);}catch{}
+  await (process.env.REST_ROUTER_TEST==='1'?router:handler)(req,res);let json;try{json=JSON.parse(res.text);}catch{}
   return {...res,json};
 }
 function check(name,condition){assert.ok(condition,name);console.log(`PASS ${++checks}. ${name}`);}
