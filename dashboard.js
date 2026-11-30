@@ -319,6 +319,8 @@ function renderLeads() {
     <div class="row-actions">
       <label class="check-label"><input type="checkbox" data-select-lead="${escapeHtml(lead.id)}" ${selectedLeadIds.has(lead.id) ? 'checked' : ''} /> تحديد</label>
       <button type="button" class="primary-button" data-open-lead="${escapeHtml(lead.id)}">فتح التفاصيل</button>
+      <button type="button" class="copy-button" data-copy-lead="${escapeHtml(lead.id)}">نسخ بيانات العميل</button>
+      <textarea data-copy-fallback="${escapeHtml(lead.id)}" aria-label="بيانات العميل للنسخ" rows="5" hidden readonly></textarea>
     </div>
   </article>`).join('');
   list.querySelectorAll('[data-select-lead]').forEach((cb) => cb.addEventListener('change', () => {
@@ -326,7 +328,44 @@ function renderLeads() {
     updateBulkBar();
   }));
   list.querySelectorAll('[data-open-lead]').forEach((b) => b.addEventListener('click', () => openLead(b.dataset.openLead)));
+  list.querySelectorAll('[data-copy-lead]').forEach((button) => button.addEventListener('click', async () => {
+    clearError();
+    button.disabled = true;
+    try {
+      const { result } = await api(`/api/admin/leads/${encodeURIComponent(button.dataset.copyLead)}`);
+      const text = formatCustomerAnswers(result.lead);
+      const fallback = button.parentElement.querySelector('[data-copy-fallback]');
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+        await navigator.clipboard.writeText(text);
+        fallback.hidden = true;
+        button.textContent = 'تم نسخ البيانات';
+      } catch {
+        fallback.value = text;
+        fallback.hidden = false;
+        fallback.focus();
+        fallback.select();
+        button.textContent = 'انسخ النص المحدد';
+      }
+    } catch (error) { fail(error); }
+    finally { button.disabled = false; }
+  }));
   updateBulkBar();
+}
+
+function formatCustomerAnswers(lead) {
+  const answers = lead?.answers || {};
+  const labels = {name:'الاسم',phone:'رقم الموبايل',workType:'طبيعة العمل',workDetail:'تفاصيل العمل',workAddress:'عنوان العمل',creditHistory:'سجل السداد حسب إفادة العميل',employmentSector:'قطاع العمل',workplaceType:'نوع جهة العمل',workplaceTypeOther:'نوع جهة العمل الآخر',jobTitle:'المسمى الوظيفي',jobTitleOther:'المسمى الوظيفي الآخر',consent:'الموافقة على استخدام البيانات',analyticsConsent:'الموافقة على القياس الإعلاني'};
+  const preferred = {workType:'workTypeLabel',creditHistory:'creditHistoryLabel',employmentSector:'employmentSectorLabel',workplaceType:'workplaceTypeLabel',jobTitle:'jobTitleLabel'};
+  const excluded = new Set(['id','createdAt','screening','consentAt',...Object.values(preferred)]);
+  const lines = [`رقم الطلب: ${lead.id || '—'}`];
+  for (const [key, raw] of Object.entries(answers)) {
+    if (excluded.has(key) || raw == null || raw === '') continue;
+    const value = answers[preferred[key]] || raw;
+    const printable = typeof value === 'boolean' ? (value ? 'نعم' : 'لا') : typeof value === 'object' ? JSON.stringify(value) : String(value);
+    lines.push(`${labels[key] || key}: ${printable}`);
+  }
+  return lines.join('\n');
 }
 
 function updateBulkBar() {
