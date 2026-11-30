@@ -39,11 +39,10 @@
         <button type="button" data-section="campaigns" class="active">الحملات</button>
         <button type="button" data-section="page">منشئ الصفحة</button>
         <button type="button" data-section="form">منشئ النموذج</button>
-        <button type="button" data-section="crm">إدارة العملاء (CRM)</button>
+        <button type="button" data-section="crm">إدارة العملاء (CRM) <span id="navLeadCount" class="nav-count" aria-label="عدد الطلبات" aria-live="polite" hidden></span></button>
         <button type="button" data-section="settings">الإعدادات</button>
       </nav>
       <div class="error" id="dashboardError" role="alert"></div>
-      <p class="scoring-disclaimer">النقاط لترتيب الطلبات وتحديد الأولوية فقط. قرار التمويل يتطلب مراجعة بشرية.</p>
 
       <!-- Campaigns -->
       <section class="hub-section" id="section-campaigns">
@@ -140,8 +139,6 @@
             <details class="advanced-filters"><summary>خيارات بحث إضافية</summary><div class="form-grid filters-grid">
             <label>مفتاح إجابة النموذج<input id="filterAnswerKey" dir="ltr" placeholder="مثال: city" /></label>
             <label>تحتوي الإجابة على<input id="filterAnswerValue" /></label>
-            <label>المسؤول<input id="filterAssignee" placeholder="معرّف المسؤول" dir="ltr" /></label>
-            <label>أقل نقاط<input id="filterScoreMin" type="number" min="0" max="100" /></label>
             <label>من تاريخ<input id="filterFrom" type="date" /></label>
             <label>إلى تاريخ<input id="filterTo" type="date" /></label>
             </div></details>
@@ -150,13 +147,6 @@
             <label class="check-label"><input id="exportAnswers" type="checkbox" /> تضمين بيانات الاتصال وإجابات العملاء في التصدير</label>
           </form>
           <p class="muted small">البحث في الأسماء والهواتف والإجابات متاح للمالك والمدير. حدد الحملة أو الفترة للبحث في ٥٠٠٠ طلب كحد أقصى.</p>
-          <div class="bulk-bar" id="bulkBar" hidden>
-            <span id="bulkCount"></span>
-            <select id="bulkStatus"><option value="">تغيير الحالة إلى…</option></select>
-            <input id="bulkAssignee" placeholder="إسناد إلى (معرّف)" dir="ltr" />
-            <input id="bulkTag" placeholder="وسم" />
-            <button id="bulkApplyBtn" class="primary-button" type="button">تنفيذ الإجراء الجماعي</button>
-          </div>
           <div class="toolbar crm-toolbar"><div class="count-box"><strong id="leadCount">0</strong><span>طلب</span></div><span id="leadPageInfo" class="muted"></span></div>
           <div id="leadList" class="lead-list" aria-live="polite"></div>
           <div class="pager">
@@ -166,7 +156,7 @@
           </div>
         </div>
         <div class="card crm-detail-card" id="leadDetailCard" tabindex="-1" hidden>
-          <div class="detail-heading"><div><p class="crm-eyebrow">ملف العميل</p><h2>تفاصيل الطلب <span id="leadDetailId" class="reference"></span></h2></div><button id="closeLeadDetail" class="secondary-button" type="button">إغلاق التفاصيل</button></div>
+          <div class="detail-heading"><div><p class="crm-eyebrow">ملف العميل</p><h2 id="leadDetailName">تفاصيل العميل</h2><span id="leadDetailId" class="reference"></span></div><button id="closeLeadDetail" class="secondary-button" type="button">إغلاق التفاصيل</button></div>
           <div id="leadDetail"></div>
         </div>
       </section>

@@ -32,6 +32,7 @@ async function api(path, options = {}) {
 
 function showLogin(message) {
   dashboard.hidden = true; loginCard.hidden = false;
+  $('#navLeadCount').hidden = true;
   if (message) loginError.textContent = message;
 }
 function showDashboard() { loginCard.hidden = true; dashboard.hidden = false; }
@@ -268,14 +269,32 @@ $('#saveFormBtn').addEventListener('click', async () => {
 });
 
 // --------------------------------------------------------------------- CRM ---
+let countRequestInFlight = false;
+async function refreshLeadCount() {
+  if (dashboard.hidden || countRequestInFlight) return;
+  countRequestInFlight = true;
+  try {
+    const response = await fetch('/api/admin/leads?page=1&per_page=1', {credentials:'same-origin',cache:'no-store'});
+    if (!response.ok) return;
+    const data = await response.json();
+    const count = data.pagination?.total;
+    if (!dashboard.hidden && Number.isFinite(count)) {
+      $('#navLeadCount').textContent = String(count);
+      $('#navLeadCount').setAttribute('aria-label', `عدد الطلبات ${count}`);
+      $('#navLeadCount').hidden = false;
+    }
+  } catch { /* keep the last known count if the connection fails */ }
+  finally { countRequestInFlight = false; }
+}
+setInterval(refreshLeadCount, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshLeadCount(); });
+
 function leadFiltersQuery() {
   const q = new URLSearchParams();
   if ($('#filterSearch').value.trim()) q.set('q',$('#filterSearch').value.trim());
   if ($('#filterAnswerKey').value.trim()) {q.set('answer_key',$('#filterAnswerKey').value.trim());q.set('answer_value',$('#filterAnswerValue').value.trim());}
   if ($('#filterCampaign').value) q.set('campaign', $('#filterCampaign').value);
   if ($('#filterStatus').value) q.set('status', $('#filterStatus').value);
-  if ($('#filterAssignee').value.trim()) q.set('assignee', $('#filterAssignee').value.trim());
-  if ($('#filterScoreMin').value) q.set('score_min', $('#filterScoreMin').value);
   if ($('#filterFrom').value) q.set('from', $('#filterFrom').value);
   if ($('#filterTo').value) q.set('to', $('#filterTo').value);
   return q.toString();
@@ -307,26 +326,21 @@ function renderLeads() {
   }
   list.innerHTML = leads.map((lead) => `<article class="lead-card">
     <div class="lead-head"><div>
-      <h2>${escapeHtml(lead.id)}</h2>
+      <h2 data-lead-name="${escapeHtml(lead.id)}">جارٍ تحميل الاسم...</h2>
       <div class="lead-time">${escapeHtml(dateText(lead.created_at))} · ${escapeHtml(campaigns.find((c) => c.id === (lead.campaign_id || lead.campaignId))?.name || 'حملة غير محددة')}</div></div>
-      <div><span class="badge">${escapeHtml(STATUS_LABELS[lead.status] || lead.status)}</span>
-      <span class="badge score-${escapeHtml(lead.score_band || 'low')}">النقاط: ${escapeHtml(lead.score ?? 0)} (${escapeHtml(SCORE_BAND_LABELS[lead.score_band || 'low'])})</span>
-      ${lead.duplicate ? '<span class="badge badge-dup">مكرر</span>' : ''}</div></div>
-    <div class="lead-fields">
-      <div class="lead-field"><span>المسؤول</span><strong>${escapeHtml(lead.assigned_to || '—')}</strong></div>
-      <div class="lead-field"><span>موعد المتابعة</span><strong>${lead.follow_up_at ? escapeHtml(dateText(lead.follow_up_at)) : '—'}</strong></div>
-    </div>
+      <div>${lead.duplicate ? '<span class="badge badge-dup">مكرر</span>' : ''}</div></div>
     <div class="row-actions">
-      <label class="check-label"><input type="checkbox" data-select-lead="${escapeHtml(lead.id)}" ${selectedLeadIds.has(lead.id) ? 'checked' : ''} /> تحديد</label>
       <button type="button" class="primary-button" data-open-lead="${escapeHtml(lead.id)}">فتح التفاصيل</button>
       <button type="button" class="copy-button" data-copy-lead="${escapeHtml(lead.id)}">نسخ بيانات العميل</button>
       <textarea data-copy-fallback="${escapeHtml(lead.id)}" aria-label="بيانات العميل للنسخ" rows="5" hidden readonly></textarea>
     </div>
   </article>`).join('');
-  list.querySelectorAll('[data-select-lead]').forEach((cb) => cb.addEventListener('change', () => {
-    if (cb.checked) selectedLeadIds.add(cb.dataset.selectLead); else selectedLeadIds.delete(cb.dataset.selectLead);
-    updateBulkBar();
-  }));
+  list.querySelectorAll('[data-lead-name]').forEach(async (heading) => {
+    try {
+      const { result } = await api(`/api/admin/leads/${encodeURIComponent(heading.dataset.leadName)}`);
+      heading.textContent = result.lead?.answers?.name || 'اسم العميل غير متاح';
+    } catch { heading.textContent = 'اسم العميل غير متاح'; }
+  });
   list.querySelectorAll('[data-open-lead]').forEach((b) => b.addEventListener('click', () => openLead(b.dataset.openLead)));
   list.querySelectorAll('[data-copy-lead]').forEach((button) => button.addEventListener('click', async () => {
     clearError();
@@ -350,7 +364,6 @@ function renderLeads() {
     } catch (error) { fail(error); }
     finally { button.disabled = false; }
   }));
-  updateBulkBar();
 }
 
 const answerLabels = {name:'الاسم',phone:'رقم الموبايل',workType:'طبيعة العمل',workDetail:'تفاصيل العمل',workAddress:'عنوان العمل',creditHistory:'سجل السداد حسب إفادة العميل',employmentSector:'قطاع العمل',workplaceType:'نوع جهة العمل',workplaceTypeOther:'نوع جهة العمل الآخر',jobTitle:'المسمى الوظيفي',jobTitleOther:'المسمى الوظيفي الآخر',consent:'الموافقة على استخدام البيانات',analyticsConsent:'الموافقة على القياس الإعلاني'};
@@ -372,12 +385,6 @@ function answerSection(title, rows) {
   return `<section class="answer-section"><h3>${escapeHtml(title)}</h3><div class="answer-grid">${rows.map((row) => `<div class="answer-item"><span>${escapeHtml(row.label)}</span><strong ${row.key === 'phone' ? 'dir="ltr"' : ''}>${escapeHtml(row.value)}</strong></div>`).join('')}</div></section>`;
 }
 
-function updateBulkBar() {
-  const bar = $('#bulkBar');
-  bar.hidden = selectedLeadIds.size === 0;
-  $('#bulkCount').textContent = `تم تحديد ${selectedLeadIds.size} طلب`;
-}
-
 $('#leadFilters').addEventListener('submit', (e) => { e.preventDefault(); selectedLeadIds.clear(); loadLeads(1); });
 $('#prevPageBtn').addEventListener('click', () => { if (leadPagination.has_prev) loadLeads(leadPagination.page - 1); });
 $('#nextPageBtn').addEventListener('click', () => { if (leadPagination.has_next) loadLeads(leadPagination.page + 1); });
@@ -397,20 +404,6 @@ $('#exportCsvBtn').addEventListener('click', async () => {
     URL.revokeObjectURL(url);
   } catch (error) { fail(error); }
 });
-$('#bulkApplyBtn').addEventListener('click', async () => {
-  clearError();
-  try {
-    const action = {};
-    if ($('#bulkStatus').value) action.status = $('#bulkStatus').value;
-    if ($('#bulkAssignee').value.trim()) action.assigned_to = $('#bulkAssignee').value.trim();
-    if ($('#bulkTag').value.trim()) action.tag = $('#bulkTag').value.trim();
-    if (!Object.keys(action).length) throw new Error('اختر الإجراء الجماعي أولًا.');
-    await api('/api/admin/leads/bulk', { method: 'POST', body: JSON.stringify({ ids: [...selectedLeadIds], action }) });
-    selectedLeadIds.clear();
-    await loadLeads(leadPagination.page);
-  } catch (error) { fail(error); }
-});
-
 $('#closeLeadDetail').addEventListener('click', () => { $('#leadDetailCard').hidden = true; $('#leadList').scrollIntoView({behavior:'smooth'}); });
 
 // Lead detail (single-lead decrypt — answers appear only here, never in bulk).
@@ -429,12 +422,12 @@ async function openLead(id) {
     const contactRows = rows.filter((row) => contactKeys.includes(row.key));
     const workRows = rows.filter((row) => workKeys.includes(row.key));
     const otherRows = rows.filter((row) => !contactKeys.includes(row.key) && !workKeys.includes(row.key));
-    $('#leadDetailId').textContent = lead.id;
+    $('#leadDetailName').textContent = answers.name || 'تفاصيل العميل';
+    $('#leadDetailId').textContent = `رقم الطلب: ${lead.id}`;
     $('#leadDetail').innerHTML = `
       ${result.duplicates?.isDuplicate ? '<p class="dup-banner">هذا الطلب مكرر: نفس رقم الموبايل ظهر في نفس الحملة من قبل.</p>' : ''}
       ${(result.alsoAppliedVia || []).length ? `<p class="dup-banner">هذا العميل قدّم أيضًا عبر حملة أخرى: ${result.alsoAppliedVia.map((x) => escapeHtml(x.campaignName || x.campaignId)).join('، ')}</p>` : ''}
       <div class="detail-overview"><span class="badge">${escapeHtml(STATUS_LABELS[lead.status] || lead.status || 'جديد')}</span><span>تاريخ الطلب: ${escapeHtml((lead.created_at || lead.createdAt) ? dateText(lead.created_at || lead.createdAt) : '—')}</span></div>
-      <p class="screening-note">النقاط لترتيب الطلبات فقط. سجل السداد بحسب إفادة العميل؛ لم يتم إجراء استعلام ائتماني أو اتخاذ قرار تمويل آلي.</p>
       <div class="row-actions">
         <button type="button" class="copy-button" id="copyDetailBtn">نسخ بيانات العميل</button><textarea id="copyDetailFallback" aria-label="بيانات العميل للنسخ" rows="5" readonly hidden></textarea>
         ${waPhone ? `<a class="secondary-button link-btn" href="https://wa.me/20${escapeHtml(waPhone)}" target="_blank" rel="noopener">واتساب</a>` : ''}
@@ -442,55 +435,13 @@ async function openLead(id) {
       </div>
       ${answerSection('بيانات التواصل', contactRows)}
       ${answerSection('بيانات العمل', workRows)}
-      ${answerSection('باقي بيانات الطلب', otherRows)}
-      <h3>متابعة الطلب</h3>
-      <form id="leadUpdateForm" class="form-grid">
-        <label>الحالة<select id="leadStatus">${Object.entries(STATUS_LABELS).map(([v, l]) => `<option value="${v}" ${v === lead.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        <label>المسؤول (معرّف)<input id="leadAssignee" value="${escapeHtml(lead.assigned_to || '')}" dir="ltr" /></label>
-        <label>موعد المتابعة<input id="leadFollowUp" type="datetime-local" value="${lead.follow_up_at ? escapeHtml(lead.follow_up_at.slice(0, 16)) : ''}" /></label>
-        <button class="primary-button" type="submit">حفظ التغييرات</button>
-      </form>
-      <h3>أسباب النقاط</h3>
-      <ul class="checklist">${(lead.score_reasons || []).map((r) => `<li>${escapeHtml(r.code)}: ${escapeHtml(r.points)} — ${escapeHtml(r.explanation || '')}</li>`).join('') || '<li>لا توجد أسباب مسجلة.</li>'}</ul>
-      <h3>السجل</h3>
-      <ul class="checklist">${(result.events || []).map((e) => `<li>${escapeHtml(e.type)} — ${escapeHtml(dateText(e.created_at))}</li>`).join('') || '<li>لا يوجد سجل بعد.</li>'}</ul>
-      <h3>الملاحظات</h3>
-      <ul class="checklist">${(result.notes || []).map((n) => `<li>${escapeHtml(n.body)} — ${escapeHtml(dateText(n.created_at))}</li>`).join('') || '<li>لا توجد ملاحظات.</li>'}</ul>
-      <form id="leadNoteForm" class="form-grid"><label>ملاحظة جديدة<textarea id="leadNoteBody" rows="2" required></textarea></label><button class="secondary-button" type="submit">إضافة ملاحظة</button></form>
-      <h3>الوسوم</h3>
-      <p>${(result.tags || []).map((t) => `<span class="badge">${escapeHtml(t)}</span>`).join(' ') || 'لا توجد وسوم.'}</p>
-      <form id="leadTagForm" class="form-grid"><label>وسم جديد<input id="leadTagInput" required maxlength="50" /></label><button class="secondary-button" type="submit">إضافة وسم</button></form>`;
+      ${answerSection('باقي بيانات الطلب', otherRows)}`;
     $('#leadDetailCard').hidden = false;
     $('#leadDetailCard').scrollIntoView({ behavior: 'smooth' });
     $('#copyDetailBtn').addEventListener('click', async (event) => {
       const button = event.currentTarget, fallback = $('#copyDetailFallback'), text = formatCustomerAnswers(lead);
       try { if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable'); await navigator.clipboard.writeText(text); fallback.hidden = true; button.textContent = 'تم نسخ البيانات'; }
       catch { fallback.value = text; fallback.hidden = false; fallback.focus(); fallback.select(); button.textContent = 'انسخ النص المحدد'; }
-    });
-    $('#leadUpdateForm').addEventListener('submit', async (e) => {
-      e.preventDefault(); clearError();
-      try {
-        await api(`/api/admin/leads/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({
-          status: $('#leadStatus').value,
-          assigned_to: $('#leadAssignee').value.trim() || null,
-          follow_up_at: $('#leadFollowUp').value ? new Date($('#leadFollowUp').value).toISOString() : null,
-        }) });
-        await openLead(id); await loadLeads(leadPagination.page);
-      } catch (error) { fail(error); }
-    });
-    $('#leadNoteForm').addEventListener('submit', async (e) => {
-      e.preventDefault(); clearError();
-      try {
-        await api(`/api/admin/leads/${encodeURIComponent(id)}/notes`, { method: 'POST', body: JSON.stringify({ body: $('#leadNoteBody').value }) });
-        await openLead(id);
-      } catch (error) { fail(error); }
-    });
-    $('#leadTagForm').addEventListener('submit', async (e) => {
-      e.preventDefault(); clearError();
-      try {
-        await api(`/api/admin/leads/${encodeURIComponent(id)}/tags`, { method: 'POST', body: JSON.stringify({ tag: $('#leadTagInput').value }) });
-        await openLead(id);
-      } catch (error) { fail(error); }
     });
   } catch (error) { fail(error); }
 }
@@ -553,13 +504,13 @@ $('#logoutBtn').addEventListener('click', async () => {
 // Fill status selects.
 for (const [value, label] of Object.entries(STATUS_LABELS)) {
   const o1 = document.createElement('option'); o1.value = value; o1.textContent = label; $('#filterStatus').append(o1);
-  const o2 = document.createElement('option'); o2.value = value; o2.textContent = label; $('#bulkStatus').append(o2);
 }
 
 async function initHub() {
   clearError();
   try {
     await loadCampaigns();
+    refreshLeadCount();
     const first = campaigns[0]?.id;
     if (first) { await loadPage(first); await loadForm(first); }
     renderFormFields();
