@@ -1,59 +1,97 @@
-# Online campaign links — 30 November 2026
+# Online operation — 30 November 2026
 
-## Source and hosting
+The owner explicitly approved the production database switch and deployment after
+reviewing the working hosted preview. The official platform is now operational.
 
-The full platform is tracked on GitHub on `feature/centralized-platform`:
-<https://github.com/mahmoudhussein10/one-way/tree/feature/centralized-platform>.
-Vercel builds that branch automatically using the existing project and one
-serverless router. Published campaign URLs have the form `/c/<slug>`.
+## Official links
 
-Stable branch URL:
-<https://one-way-finance-git-feature-centralized-platform-7oda.vercel.app>.
+- Website: https://one-way-finance.vercel.app/
+- Administration: https://one-way-finance.vercel.app/admin
+- Original public campaign: https://one-way-finance.vercel.app/c/original
+- New campaigns: /c/<campaign-slug>, copied from the published campaign card.
 
-The dashboard now displays the full URL for each published campaign and has a
-"نسخ رابط الإعلان" button. Open the dashboard using the stable address above so
-copied links use that stable origin. Draft/paused campaigns do not offer a copy
-button. Creating a campaign does not create a physical HTML file or Git commit:
-its page and form are stored in the shared database and rendered at its URL.
+Open administration on the official domain. Create or duplicate a campaign,
+customize the page and form, save, preview, publish the page version, then publish
+the campaign. Use the displayed full URL or the copy-ad-link button for customers.
 
-## Configured branch environment check
+The online administrator token is available to the owner in the ignored local
+file .local/online-admin-login.txt. It is a dedicated online credential; no value
+is committed, logged in this report, or embedded in the browser. No username is
+required. The local development login remains separate.
 
-The following overrides are configured for Preview and
-`feature/centralized-platform` only:
+## Deployment check
 
-- `SUPABASE_URL`: `https://bqfcjtrtjunbdlgminlq.supabase.co`.
-- `ADMIN_TOKEN`: dedicated online-preview administrator credential.
-- `PHONE_LOOKUP_SECRET`: dedicated lookup HMAC secret.
-- `RATE_LIMIT_SECRET`: dedicated limiter HMAC secret.
+- Vercel team: 7oda; project: one-way-finance.
+- Production deployment: dpl_9ss8AodpAC5iywb5SvxwD8xgR8sm, READY.
+- Deployed application commit: c5371d30663935e858bcd8e5749ab10956c8d43f.
+- Source branch: feature/centralized-platform. main remains c86bffd; it was not merged.
+- Official domain retained. The original LEADS_ENCRYPTION_KEY variable was
+  preserved without reading or replacing its value.
+- Production connects to bqfcjtrtjunbdlgminlq (muse-maus-bridge), which the owner
+  approved for One Way alongside the existing bridge tables.
+- The previous production admin token value remains stored in its original
+  Vercel variable for Preview/Development; a dedicated online token serves Production.
+- The previous Supabase server secret remains untouched but is not used by the
+  gateway connection. The original paused project and historical customers remain
+  untouched; those customers have not been migrated into the new database.
 
-Generated preview secrets are stored locally in the ignored
-`.local/online-preview-secrets.json` for owner access. No values are committed or
-printed. The original `LEADS_ENCRYPTION_KEY` remains inherited from Vercel's
-existing Preview configuration; it has not been retrieved or replaced.
+## Authenticated database connection
 
-The remaining required credential is **`SUPABASE_SECRET_KEY` for the active
-`muse-maus-bridge` project**. The connected Supabase tools expose publishable
-keys, not server-side secret keys. A publishable/anon key cannot replace it
-because client access to leads and sessions is deliberately denied.
+Supabase Edge Function one-way-data (version 1) uses its platform-provided database
+credential internally. Vercel authenticates with a separate random 48-byte gateway
+credential; only its SHA-256 verifier is stored in the function source.
 
-The owner must add that key securely in the Vercel environment settings:
-<https://vercel.com/7oda/one-way-finance/settings/environment-variables>.
-Set the target to Preview and the branch to `feature/centralized-platform`.
-Do not paste the key into chat, source files or GitHub. Do not replace the
-production variable, which still belongs to the paused original database.
+The gateway permits only the 17 One Way tables and consume_request_limit RPC.
+Existing bridge tables, arbitrary functions/schemas, browser-origin requests,
+missing/wrong credentials and unsupported HTTP methods are denied. Incoming
+schema, authorization and API-key headers are not forwarded. Project credentials
+are never returned, copied to Vercel, or exposed to the browser. Gateway responses
+are not cached. Production and branch Preview use the configured server token.
 
-## Verification and release gate
+verify_jwt is false because the function performs its own server-token
+verification. This does not enable anonymous data access: unauthenticated live
+requests were verified to return 401, and authenticated bridge-table requests 404.
 
-The campaign-link UI passed a real headless Chrome test at 390px width: full URL,
-read-only field, clipboard copy, success feedback and no horizontal overflow.
-The supplied 137 unit regressions and 10 MVP regressions pass.
+Sources: supabase/functions/one-way-data/handler.js and index.ts.
+The standard direct-Supabase-key connection is still supported by the app.
 
-After the server secret is added, redeploy the branch and verify online admin
-login, campaign create/edit/preview/publish, public page submission, CRM record
-and export, and anonymous access denial. Use synthetic data during verification.
-Until that succeeds, this is not an operational advertising destination.
+## Independent verification check
 
-The original production domain and environment are unchanged. Merge to `main`,
-production traffic switching and production deployment remain separate approval
-steps after a concrete online preview is tested. Historical customers remain in
-the paused original project and are not present in this new database.
+- Original unit suite: 137/137. The date-bound event test now derives its dates
+  from its fixtures, so it continues working after 29 November.
+- MVP regressions: 10/10; router checks: 2/2; new gateway security tests: 5/5.
+- Hosted Preview browser workflow: 13/13.
+- Official Production browser workflow: 13/13.
+- Browser workflows cover login, campaign creation, custom page/offer/FAQ/color,
+  authenticated draft preview, form builder, publishing, conditional form
+  submission, CRM search and answer filters, phone/WhatsApp actions, customer CSV,
+  duplication and mobile layouts. No uncaught browser JavaScript errors occurred.
+- Five concurrent hosted submissions with one idempotency key produced exactly
+  one created lead and four duplicate replies.
+- Official root, admin and /c/original return 200. Anonymous admin API/preview
+  access returns 401. Environment, server source and Edge Function source paths
+  return 404 on the website.
+
+Synthetic Preview/Production/concurrency test lead IDs were removed explicitly.
+Four exact test campaigns/copies were removed only if they had no remaining
+leads. Final checks confirmed zero test leads, the original campaign published,
+and existing bridge rows unchanged (11 reports, 10 reviews).
+
+Evidence is retained in ignored .recovery/browser-online.log,
+.recovery/browser-production.log, .recovery/gateway-tests.log and local QA result
+files. The encrypted pre-migration bridge backup remains preserved.
+
+## Operations and recovery
+
+The production release was created from the tested feature-branch deployment.
+Do not push older main code to Production or merge branches without owner approval.
+Future releases should use a reviewed commit from the recovered platform branch
+until a main merge is explicitly authorized.
+
+The pre-platform deployment dpl_6bw9ZbtaroKDBAZN7SAA1wLMj7Nq remains the application
+rollback reference. Its old database remains paused, so rolling back the app alone
+would restore its old database connectivity problem. Do not delete records or
+restore an old backup over new leads as an application rollback.
+
+The original financing/privacy content is preserved. Historical customer recovery,
+Supabase Auth employee rollout and advanced analytics remain outside this release.

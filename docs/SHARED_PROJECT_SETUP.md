@@ -1,5 +1,9 @@
 # Shared Supabase setup — 29 November 2026
 
+> Current status: the owner explicitly approved production switching on 30 November 2026.
+> The official platform is deployed and its complete browser workflow passes.
+> See [ONLINE_LAUNCH.md](ONLINE_LAUNCH.md) for live URLs, verification and recovery.
+
 ## Authorization and destination
 
 The owner explicitly approved preparing One Way alongside the existing bridge

@@ -1,5 +1,9 @@
 # One Way takeover readiness — 29 November 2026
 
+> Current status: the owner explicitly approved production switching on 30 November 2026.
+> The official platform is deployed and its complete browser workflow passes.
+> See [ONLINE_LAUNCH.md](ONLINE_LAUNCH.md) for live URLs, verification and recovery.
+
 > Update: the owner approved preparing One Way in the existing active
 > `muse-maus-bridge` project. That setup is complete with verified preservation of
 > its existing data. See [SHARED_PROJECT_SETUP.md](SHARED_PROJECT_SETUP.md) for
