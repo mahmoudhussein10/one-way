@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
-import { applySecurityHeaders, createAdminSession, memorySessionStore, revokeAdminSession, validateAdminSession, ADMIN_SESSION_TTL_SECONDS } from './lib/server-api.js';
+import { applySecurityHeaders, createAdminSession, memorySessionStore, revokeAdminSession, validateAdminSession, ADMIN_SESSION_TTL_SECONDS, matchesAdminLogin } from './lib/server-api.js';
 import { createLocalStore, createSupabaseStore } from './lib/store.js';
 import { normalizeForCampaign } from './lib/form-submission.js';
 import { buildLeadMetadata, getCampaignPage, getPublishedCampaign } from './lib/campaign-engine.js';
@@ -211,7 +211,7 @@ const server = http.createServer(async (req,res) => {
       }
       if (rateLimited(req,'admin-login')) return json(res,429,{error:'محاولات كتير في وقت قصير. حاول بعد دقيقة.'});
       const data=await readBody(req);
-      if (!tokenMatches(data?.token)) return json(res,401,{error:'رمز الإدارة غير صحيح.'});
+      if (!(await matchesAdminLogin(data?.token))) return json(res,401,{error:'رمز الإدارة غير صحيح.'});
       await setAdminSession(req,res);
       return json(res,200,{ok:true,expiresInSeconds:ADMIN_SESSION_TTL_SECONDS});
     }

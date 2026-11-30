@@ -14,7 +14,8 @@
     "test:mvp": "node mvp.test.mjs",
     "test:rest": "node scripts/e2e-rest.mjs",
     "test:router": "node router.test.mjs",
-    "test:gateway": "node gateway.test.mjs"
+    "test:gateway": "node gateway.test.mjs",
+    "test:admin-login": "node admin-login.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",

@@ -14,10 +14,16 @@ Open administration on the official domain. Create or duplicate a campaign,
 customize the page and form, save, preview, publish the page version, then publish
 the campaign. Use the displayed full URL or the copy-ad-link button for customers.
 
-The online administrator token is available to the owner in the ignored local
+The online administrator login code is available to the owner in the ignored local
 file .local/online-admin-login.txt. It is a dedicated online credential; no value
 is committed, logged in this report, or embedded in the browser. No username is
 required. The local development login remains separate.
+
+The owner-selected online login code is verified against a salted scrypt hash in
+the server-only ADMIN_LOGIN_HASH secret. The independent high-entropy ADMIN_TOKEN
+continues to protect internal Bearer authentication and derived system keys.
+Changing the login code does not change the database encryption key. Login rate
+limits and revocable HttpOnly session cookies remain enabled.
 
 ## Deployment check
 

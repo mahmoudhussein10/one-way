@@ -1,4 +1,4 @@
-import { adminSessionCookieValue, clearAdminSessionCookie, createAdminSession, json, matchesAdminToken, rateLimited, readJson, requestError, revokeAdminSession, sameOrigin, setAdminSessionCookie, supabaseSessionStore, ADMIN_SESSION_TTL_SECONDS } from '../../lib/server-api.js';
+import { adminSessionCookieValue, clearAdminSessionCookie, createAdminSession, json, matchesAdminLogin, rateLimited, readJson, requestError, revokeAdminSession, sameOrigin, setAdminSessionCookie, supabaseSessionStore, ADMIN_SESSION_TTL_SECONDS } from '../../lib/server-api.js';
 
 export default async function handler(req,res) {
   if (!['POST','DELETE'].includes(req.method)) { res.setHeader('allow','POST, DELETE'); return json(res,405,{error:'الطريقة غير مسموحة.'}); }
@@ -12,7 +12,7 @@ export default async function handler(req,res) {
     }
     if (await rateLimited(req,'admin-login')) return json(res,429,{error:'محاولات كتير في وقت قصير. حاول بعد دقيقة.'});
     const data=await readJson(req);
-    if (!matchesAdminToken(data?.token)) return json(res,401,{error:'رمز الإدارة غير صحيح.'});
+    if (!(await matchesAdminLogin(data?.token))) return json(res,401,{error:'رمز الإدارة غير صحيح.'});
     const session = await createAdminSession(supabaseSessionStore());
     setAdminSessionCookie(req,res,session.id);
     return json(res,200,{ok:true,expiresInSeconds:ADMIN_SESSION_TTL_SECONDS});
