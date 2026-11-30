@@ -13,7 +13,8 @@
     "test:probe": "node scripts/qa-live-probe.mjs",
     "test:mvp": "node mvp.test.mjs",
     "test:rest": "node scripts/e2e-rest.mjs",
-    "test:router": "node router.test.mjs"
+    "test:router": "node router.test.mjs",
+    "test:gateway": "node gateway.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",

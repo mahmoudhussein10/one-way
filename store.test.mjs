@@ -328,9 +328,11 @@ test('store: listEvents filters by date range and lead ids', async () => {
     assert.deepEqual((await store.listEvents({ leadIds: [lead1.id] })).map((e) => e.type), ['form_submit', 'status_change']);
     assert.deepEqual(await store.listEvents({ leadIds: [] }), []);
     // Date-only bounds are inclusive of the whole day.
-    assert.equal((await store.listEvents({ from: '2026-11-29', to: '2026-11-29' })).length, 3);
-    assert.equal((await store.listEvents({ from: '2026-11-30' })).length, 0);
-    assert.equal((await store.listEvents({ to: '2026-11-28' })).length, 0);
+    const day=all[0].createdAt.slice(0,10);
+    const adjacent=offset=>new Date(Date.parse(day+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+    assert.equal((await store.listEvents({ from: day, to: day })).length, 3);
+    assert.equal((await store.listEvents({ from: adjacent(1) })).length, 0);
+    assert.equal((await store.listEvents({ to: adjacent(-1) })).length, 0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
