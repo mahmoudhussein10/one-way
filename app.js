@@ -121,7 +121,7 @@ function renderForm() {
       ${answers.workType && answers.workType !== 'employee' ? textField('workDetail', workDetailPrompts[answers.workType][0], workDetailPrompts[answers.workType][1]) : ''}
       ${textField('workAddress', 'عنوان الشغل أو النشاط', 'المحافظة والمدينة أو الحي', 'text')}
       ${optionGroup('creditHistory', 'سجل السداد (الآي سكور) حسب معرفتك', creditOptions, 'اختار أقرب إجابة. ده سؤال مبدئي ومش بنعمل استعلام آي سكور هنا.')}
-      <label class="consent full"><input type="checkbox" name="consent" ${answers.consent ? 'checked' : ''}><span>أوافق على استخدام بياناتي لمراجعة الطلب والتواصل معي بخصوصه. <a href="#" class="policy-link" aria-disabled="true">سياسة الخصوصية (الرابط غير متاح حاليًا)</a></span></label>
+      <label class="consent full"><input type="checkbox" name="consent" ${answers.consent ? 'checked' : ''}><span>أوافق على استخدام بياناتي لمراجعة الطلب والتواصل معي بخصوصه.</span></label>
       <label class="consent analytics-consent full"><input type="checkbox" name="analyticsConsent" ${analyticsConsent ? 'checked' : ''}><span>اختياري: أوافق على استخدام Meta لقياس الزيارات والطلبات وتحسين الإعلانات.<small>Meta تستقبل معلومات تقنية عن الزيارة. موافقتك مش شرط لإرسال الطلب.</small></span></label>
       <div class="form-actions full"><button class="button primary" id="submitBtn" type="submit">إرسال الطلب <span>←</span></button></div>
     </div>`;
@@ -203,11 +203,11 @@ async function submitForm(event) {
       if (!response.ok) throw new Error(result.error || 'ماقدرناش نحفظ الطلب. حاول مرة تانية.');
       if (typeof result.id !== 'string' || !result.id) throw new Error('الخادم ما أكدش تسجيل الطلب. حاول مرة تانية.');
       resetIdempotencyKey();
-      window.metaTracking?.trackLead();
+      try { if (result.duplicate !== true) window.metaTracking?.trackLead(); } catch { /* tracking must not interrupt a saved request */ }
       document.querySelector('#wizard').hidden=true;
       const reference = escapeHtml(result.id);
       const thankYou = wizard?.dataset?.thankYou || '';
-      document.querySelector('#wizard').insertAdjacentHTML('afterend',`<div class="form-card confirmation-card" tabindex="-1"><div class="confirm-mark">✓</div><h3>طلبك دخل مرحلة المراجعة</h3><p>فريق One Way هيتواصل معاك خلال 5 لـ 45 دقيقة لتأكيد بياناتك ومراجعة الخطوة المناسبة.</p><p class="reference">رقم طلبك: <b>${reference}</b></p></div>`);
+      document.querySelector('#wizard').insertAdjacentHTML('afterend',`<div class="form-card confirmation-card" tabindex="-1"><div class="confirm-mark">✓</div><h3>طلبك دخل مرحلة المراجعة</h3><p>فريق One Way هيتواصل معاك لتأكيد بياناتك ومراجعة الخطوة المناسبة.</p><p class="reference">رقم طلبك: <b>${reference}</b></p></div>`);
       showSuccessDialog(reference, thankYou);
     } catch (error) {
       formError.textContent=error.message || 'تعذر الاتصال بالخادم. بياناتك لم يتم تأكيد حفظها؛ حاول مرة تانية.';
@@ -215,6 +215,24 @@ async function submitForm(event) {
       submitButton.disabled=false;
       submitButton.textContent='إرسال الطلب ←';
     }
+  }
+  if (formError.textContent) {
+    const checks = [
+      [answers.name.trim().length < 3, '[name="name"]'],
+      [!validEgyptianMobile(answers.phone), '[name="phone"]'],
+      [!answers.workType, '[data-choice="workType"]'],
+      [answers.workType === 'employee' && !answers.employmentSector, '[data-choice="employmentSector"]'],
+      [answers.workType === 'employee' && !answers.workplaceType, '[data-choice="workplaceType"]'],
+      [answers.workType === 'employee' && answers.workplaceType === 'other' && answers.workplaceTypeOther.trim().length < 2, '[name="workplaceTypeOther"]'],
+      [answers.workType === 'employee' && (answers.jobTitle.trim().length < 2 || answers.jobTitle.trim().length > 100), '[name="jobTitle"]'],
+      [answers.workType && answers.workType !== 'employee' && (answers.workDetail.trim().length < 2 || answers.workDetail.trim().length > 150), '[name="workDetail"]'],
+      [answers.workAddress.trim().length < 4, '[name="workAddress"]'],
+      [!answers.creditHistory, '[data-choice="creditHistory"]'],
+      [!answers.consent, '[name="consent"]']
+    ];
+    const target = form.querySelector(checks.find(([invalid]) => invalid)?.[1]) || formError;
+    target.focus();
+    target.scrollIntoView({block:'center',behavior:'smooth'});
   }
 }
 
@@ -229,7 +247,7 @@ function showSuccessDialog(reference, thankYou = '') {
       <div class="success-icon" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="m17 33 10 10 21-23" /></svg></div>
       <p class="success-kicker">تمام كده!</p>
       <h2 id="successTitle">${escapeHtml(title)}</h2>
-      <p id="successDescription">طلبك دخل مرحلة المراجعة. فريق One Way هيتواصل معاك خلال <strong>5 لـ 45 دقيقة</strong> لتأكيد بياناتك ومناقشة الخطوة المناسبة ليك. خليك قريب من موبايلك.</p>
+      <p id="successDescription">طلبك دخل مرحلة المراجعة. فريق One Way هيتواصل معاك لتأكيد بياناتك ومناقشة الخطوة المناسبة ليك.</p>
       <ol class="success-steps" aria-label="الخطوات التالية">
         <li class="is-complete"><span>✓</span><b>طلبك وصل</b></li>
         <li class="is-current"><span>2</span><b>مراجعة البيانات</b></li>

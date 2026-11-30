@@ -15,7 +15,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#home" aria-label="One Way Finance الرئيسية"><img src="public-logo.png" alt="One Way Finance" /><span>ONE WAY <small>FINANCE</small></span></a>
-    <nav class="top-nav"><a class="top-link" href="#how">كيف يعمل؟ <span>↙</span></a><a class="top-link" href="/admin" rel="nofollow">لوحة الطلبات</a></nav>
+    <nav class="top-nav"><a class="top-link" href="#how">كيف يعمل؟ <span>↙</span></a><a class="top-apply" href="#application">قدّم طلبك</a></nav>
   </header>
 
   <main>
@@ -41,6 +41,15 @@
       </div>
     </section>
 
+    <section class="form-section" id="application">
+      <div class="form-intro"><p class="eyebrow">طلب تمويل مبدئي</p><h2>ابدأ بخطوة<br><em>بسيطة.</em></h2><p>املأ بيانات التواصل والشغل، وفريقنا يراجع طلبك ويتواصل معاك لشرح التفاصيل.</p><div class="privacy-note"><span>⌑</span><p>مش بنطلب رقم قومي أو صور مستندات في النموذج. سؤال سجل السداد حسب معرفتك ومش استعلام ائتماني.</p></div></div>
+      <form class="form-card" id="wizard" novalidate>
+        <div class="wizard-top"><div><span class="step-label">طلب مبدئي</span><h3 id="stepTitle">املأ بياناتك وهنكلمك</h3><p class="form-help">املأ البيانات المطلوبة عشان نقدر نتواصل معاك بخصوص طلبك.</p></div></div>
+        <div id="stepContent" class="step-content" aria-live="polite"></div>
+        <div class="form-error" id="formError" role="alert" aria-live="assertive" tabindex="-1"></div>
+        <p class="card-foot"><span>◆</span> الطلب مبدئي، والإجابة عن سجل السداد لا تعني موافقة أو رفض التمويل.</p>
+      </form>
+    </section>
     <section class="how" id="how">
       <div class="section-title"><p class="eyebrow">ببساطة، ٣ خطوات</p><h2>رحلتك تبدأ <em>بخطوة.</em></h2></div>
       <div class="steps">
@@ -48,16 +57,6 @@
         <article><span class="step-number">02</span><h3>نراجع طلبك مبدئيًا</h3><p>المراجعة النهائية حسب سياسة الشركة.</p></article>
         <article><span class="step-number">03</span><h3>نتواصل معاك</h3><p>نوضح لك الخطوات التالية بعد المراجعة.</p></article>
       </div>
-    </section>
-
-    <section class="form-section" id="application">
-      <div class="form-intro"><p class="eyebrow">طلب تمويل مبدئي</p><h2>بياناتك في<br><em>نموذج واحد.</em></h2><p>اكتب بيانات التواصل، اختار طبيعة شغلك، وعرّفنا بحالة سجل السداد حسب معرفتك.</p><div class="privacy-note"><span>⌑</span><p>ما بنطلبش رقم قومي أو صور مستندات. إجابة الآي سكور تقديرية ومش استعلام فعلي.</p></div></div>
-      <form class="form-card" id="wizard" novalidate>
-        <div class="wizard-top"><div><span class="step-label">طلب سريع</span><h3 id="stepTitle">املأ البيانات مرة واحدة</h3></div></div>
-        <div id="stepContent" class="step-content" aria-live="polite"></div>
-        <div class="form-error" id="formError" role="alert" aria-live="assertive"></div>
-        <p class="card-foot"><span>◆</span> الطلب مبدئي، والإجابة عن سجل السداد لا تعني موافقة أو رفض التمويل.</p>
-      </form>
     </section>
     <footer><a class="brand footer-brand" href="#home"><img src="public-logo.png" alt="" /><span>ONE WAY <small>FINANCE</small></span></a><span>خطوتك الجاية تبدأ من هنا.</span><small>التمويل وشروطه بعد مراجعة الطلب.</small></footer>
   </main>
