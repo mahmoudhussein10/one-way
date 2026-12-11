@@ -1,0 +1,105 @@
+# Labels — single taxonomy (2026-12-11, revision round 2)
+#
+# NOTE: this file is only the taxonomy. Labels are NOT applied by GitHub
+# automatically from this file — they are applied by a script using the
+# GitHub CLI (`gh label create ...`), which lives in the Codex package.
+# Do not hand-create labels one by one in the web UI; run that script so
+# names, colours, and descriptions stay in sync with this file.
+#
+# Format: one entry per label — name, colour (6 hex digits, no #), description.
+# Taxonomy: type / complexity / risk / agent / status. NO area labels
+# (dropped 2026-12-11: the file path in the issue/STATE file says where the
+# work is; area labels were a second, drifting taxonomy).
+# Naming scheme (ONE scheme, used identically in ISSUE_LIFECYCLE.md, the
+# issue templates, and ROUTING_MATRIX.md): full words low/medium/high;
+# types task/bug/research/security/migration. Docs, chore, refactor and
+# feature work are filed as type: task.
+# Keep names stable: issues, PRs, and automation match on the exact strings.
+# 25 labels (was 30: 7 area labels dropped, type: migration added,
+# status: merge removed, status: blocked + status: done added,
+# complexity/risk "med" renamed to "medium").
+
+# --- type (exactly one) ---
+- name: "type: task"
+  color: "0E8A16"
+  description: "Bounded unit of work for one agent, one branch, one diff (also covers feature, docs, chore, refactor)"
+- name: "type: bug"
+  color: "D73A4A"
+  description: "Something broken, with a reproduction"
+- name: "type: research"
+  color: "5319E7"
+  description: "Question to answer with evidence before any code"
+- name: "type: security"
+  color: "B60205"
+  description: "Vulnerability, hardening, or security review"
+- name: "type: migration"
+  color: "B60205"
+  description: "Any supabase/migrations/*.sql change — always risk: high, always Codex audit"
+
+# --- complexity (exactly one; Chief sets at triage) ---
+- name: "complexity: low"
+  color: "C2E0C6"
+  description: "1-3 files, behaviour fully specified, no design unknowns"
+- name: "complexity: medium"
+  color: "FEF2C0"
+  description: "4-10 files, or a new module, or cross-cutting (API + UI)"
+- name: "complexity: high"
+  color: "F9D0C4"
+  description: "10+ files, new subsystem, refactor across boundaries, or genuine design unknowns"
+
+# --- risk (exactly one; risk is blast radius, not difficulty) ---
+- name: "risk: low"
+  color: "C2E0C6"
+  description: "No money, auth, RLS, PII, migration, or prod surface"
+- name: "risk: medium"
+  color: "FEF2C0"
+  description: "Touches shared behaviour; verifier must re-run evidence"
+- name: "risk: high"
+  color: "F9D0C4"
+  description: "Touches money, auth, RLS, PII, migrations, or production — human gate required"
+
+# --- agent (role, not model — model is chosen at dispatch time) ---
+- name: "agent: chief"
+  color: "0052CC"
+  description: "Chief / Orchestrator (Antigravity) — planning, dispatch, final review"
+- name: "agent: architect"
+  color: "0052CC"
+  description: "Principal Architect — spec, ADR, design"
+- name: "agent: implementer"
+  color: "006B75"
+  description: "Implements from an approved spec (Muse)"
+- name: "agent: verifier"
+  color: "006B75"
+  description: "Independent verifier — re-runs evidence in fresh context"
+- name: "agent: auditor"
+  color: "B60205"
+  description: "Independent auditor (Codex) — audit only, never implements what it audits"
+
+# --- status (workflow stage; exactly one) ---
+- name: "status: triage"
+  color: "EDEDED"
+  description: "New, not yet scoped"
+- name: "status: spec"
+  color: "D4C5F9"
+  description: "Spec / OpenSpec proposal being written"
+- name: "status: plan"
+  color: "D4C5F9"
+  description: "Plan written, tasks broken into 2-5 minute steps"
+- name: "status: implement"
+  color: "FBCA04"
+  description: "Being implemented on a branch"
+- name: "status: verify"
+  color: "FBCA04"
+  description: "Implemented, awaiting independent verification"
+- name: "status: audit"
+  color: "F9D0C4"
+  description: "With the independent auditor"
+- name: "status: gate"
+  color: "F9D0C4"
+  description: "Awaiting a human gate decision"
+- name: "status: blocked"
+  color: "B60205"
+  description: "Escalated blocker — see the issue for what is needed"
+- name: "status: done"
+  color: "0E8A16"
+  description: "Merged; STATE file closed; worktree removed"

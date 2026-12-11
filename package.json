@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file=.env server.mjs",
-    "test": "node eligibility.test.mjs && node meta-pixel-config.test.mjs && node tracking.test.mjs && node security-fixes.test.mjs && node campaign-engine.test.mjs && node admin-hub.test.mjs && node analytics.test.mjs && node store.test.mjs && node security-phase5.test.mjs",
+    "test": "node scripts/run-tests.mjs",
     "test:simulated": "node migration.simulated.test.mjs",
     "test:integration": "node integration.test.mjs",
     "test:integration:pglite": "node integration-pglite.test.mjs",

@@ -1,0 +1,114 @@
+# CI — deterministic checks only
+#
+# Runs on every pull request and on pushes to the pilot integration branch
+# feature/centralized-platform (the PR base — never main; nothing here merges
+# to main or deploys anything). All steps are free, need no secrets, and
+# deploy nothing. Every command here must exist in the repo (package.json
+# scripts or plain node invocations) — there is no lint or typecheck script
+# in this repo, so CI does not run one.
+#
+# Dependency note: the *runtime* is zero-dependency (plain Node, no
+# dependencies in package.json), but devDependencies DO exist for tests
+# (pg-mem, pg, @electric-sql/pglite). The Install dependencies step below
+# (npm ci — package-lock.json is committed) is required before any
+# dependency-backed test runs; npm test itself needs no devDependencies.
+#
+# Pinned action versions — verified 2026-12-11 (see the note on each use):
+# - actions/checkout@v5, actions/setup-node@v5: the v4 tags exist but
+#   declare the Node 20 action runtime, which GitHub removed from hosted
+#   runners in Sept 2026; v5 is the first major on the Node 24 runtime.
+# - gitleaks/gitleaks-action@v3: v2 exists (v2.0.0) but is Node 20 and no
+#   longer runs on hosted runners; v3.0.0 migrates to Node 24 with no
+#   input/output/behaviour change.
+# - Semgrep: NO maintained action exists — returntocorp/semgrep-action@v1
+#   is archived/deprecated (org renamed; both the returntocorp and the
+#   semgrep/semgrep-action repos were archived Apr 2024) and has been
+#   reported broken in CI. This job installs the maintained Semgrep CLI
+#   instead and runs `semgrep scan --config auto --error` (no token needed).
+# OpenSpec validation is non-blocking: it runs only if the openspec CLI is
+# installed, and never fails the build when the tool is absent.
+
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [feature/centralized-platform]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        # F5: a fresh runner has no node_modules (git-ignored, not carried
+        # by a fresh checkout). npm ci installs the devDependencies the
+        # simulated/integration tests need (package-lock.json is committed).
+        run: npm ci
+
+      - name: Syntax check (all .mjs/.js)
+        run: |
+          for f in $(find . -path ./node_modules -prune -o -type f \( -name '*.mjs' -o -name '*.js' \) -print); do
+            node --check "$f"
+          done
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Simulated migration tests
+        run: npm run test:simulated
+
+      - name: Evidence artefact present
+        # Commit before running the gate: it only sees committed diffs, and
+        # an empty committed diff FAILS rather than passing vacuously.
+        # --base is passed explicitly so the PR base is visible in CI.
+        run: node .github/scripts/check-evidence.mjs --base feature/centralized-platform
+
+      - name: OpenSpec validate (non-blocking)
+        run: |
+          if command -v openspec >/dev/null 2>&1; then
+            openspec validate --strict
+          else
+            echo "openspec CLI not installed — skipping (non-blocking; install with: npm i -g @fission-ai/openspec)"
+          fi
+
+  semgrep:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+      - name: Install Semgrep CLI
+        # No maintained Semgrep action exists (see header note); install the
+        # maintained CLI directly. pipx is preinstalled on GitHub-hosted
+        # ubuntu runners. No token is needed for `semgrep scan` with auto config.
+        run: pipx install semgrep
+      - name: Semgrep
+        run: semgrep scan --config auto --error
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Gitleaks
+        # v3 verified 2026-12-11 (v3.0.0, Node 24 runtime; v2 is Node 20
+        # and no longer runs on hosted runners).
+        uses: gitleaks/gitleaks-action@v3
