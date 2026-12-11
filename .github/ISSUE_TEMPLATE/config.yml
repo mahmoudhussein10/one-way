@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Question, not work"
+    url: "https://github.com/mahmoudhussein10/one-way/discussions"
+    about: "Use Discussions for questions. Issues are tracked work items only."
