@@ -19,6 +19,17 @@ let leadPagination = { page: 1, per_page: 20, total: 0, total_pages: 1, has_next
 let selectedLeadIds = new Set();
 let formFields = [];
 let currentLeadDetail = null;
+let leadSummaryData = null;
+
+const campaignName = (id) => campaigns.find((c) => c.id === id)?.name || id || '—';
+const waLink = (phone) => {
+  const digits = String(phone || '').replace(/\D/g, '').replace(/^20/, '').replace(/^0/, '');
+  return digits ? `https://wa.me/20${digits}` : '';
+};
+async function copyText(text, btn) {
+  try { await navigator.clipboard.writeText(text); if (btn) { const old = btn.textContent; btn.textContent = 'تم النسخ ✓'; setTimeout(() => { btn.textContent = old; }, 1600); } }
+  catch { fail(new Error('تعذر النسخ التلقائي — انسخ يدويًا.')); }
+}
 
 async function api(path, options = {}) {
   const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json', ...(options.headers || {}) }, ...options });
@@ -274,6 +285,7 @@ function leadFiltersQuery() {
   if ($('#filterAnswerKey').value.trim()) {q.set('answer_key',$('#filterAnswerKey').value.trim());q.set('answer_value',$('#filterAnswerValue').value.trim());}
   if ($('#filterCampaign').value) q.set('campaign', $('#filterCampaign').value);
   if ($('#filterStatus').value) q.set('status', $('#filterStatus').value);
+  if ($('#filterCredit').value) q.set('credit', $('#filterCredit').value);
   if ($('#filterAssignee').value.trim()) q.set('assignee', $('#filterAssignee').value.trim());
   if ($('#filterScoreMin').value) q.set('score_min', $('#filterScoreMin').value);
   if ($('#filterFrom').value) q.set('from', $('#filterFrom').value);
@@ -285,12 +297,35 @@ async function loadLeads(page = 1) {
   clearError();
   try {
     const qs = leadFiltersQuery();
-    const { result } = await api(`/api/admin/leads?page=${page}&per_page=20${qs ? `&${qs}` : ''}`);
+    let result;
+    try {
+      ({ result } = await api(`/api/admin/leads?page=${page}&per_page=20&summary=1${qs ? `&${qs}` : ''}`));
+    } catch (error) {
+      // Roles without customer-data access get the metadata-only list.
+      if (!/المالك أو المدير/.test(error.message || '')) throw error;
+      ({ result } = await api(`/api/admin/leads?page=${page}&per_page=20${qs ? `&${qs}` : ''}`));
+    }
     // Tolerate the legacy local-server shape ({leads: decrypted}) as well.
     leads = (result.leads || []).map((l) => ({ ...l, created_at: l.created_at || l.createdAt }));
     leadPagination = result.pagination || { page: 1, per_page: 20, total: leads.length, total_pages: 1, has_next: false, has_prev: false };
+    leadSummaryData = result.summary || null;
+    renderSummary();
     renderLeads();
   } catch (error) { fail(error); }
+}
+
+function renderSummary() {
+  const box = $('#leadSummary');
+  if (!leadSummaryData) { box.innerHTML = ''; return; }
+  const s = leadSummaryData;
+  const newCount = s.by_status?.new || 0;
+  box.innerHTML = `
+    <div class="summary-item"><strong>${escapeHtml(s.total)}</strong><span>إجمالي الطلبات</span></div>
+    <div class="summary-item"><strong>${escapeHtml(s.today)}</strong><span>طلبات النهاردة</span></div>
+    <div class="summary-item"><strong>${escapeHtml(newCount)}</strong><span>جديد لسه ما اتفتحش</span></div>
+    <div class="summary-item tone-good"><strong>${escapeHtml(s.regular)}</strong><span>● ملتزم بالسداد</span></div>
+    <div class="summary-item tone-bad"><strong>${escapeHtml(s.late)}</strong><span>● عنده تأخير</span></div>
+    <div class="summary-item tone-unknown"><strong>${escapeHtml(s.unknown)}</strong><span>● سجل السداد غير معروف</span></div>`;
 }
 
 function renderLeads() {
@@ -305,27 +340,37 @@ function renderLeads() {
     const empty = document.querySelector('#emptyTemplate').content.cloneNode(true);
     list.append(empty); return;
   }
-  list.innerHTML = leads.map((lead) => `<article class="lead-card">
+  list.innerHTML = leads.map((lead) => {
+    const marker = lead.repayment || { label: 'سجل السداد غير مذكور', tone: 'unknown' };
+    const phone = lead.phone || '';
+    return `<article class="lead-card tone-border-${escapeHtml(marker.tone)}">
     <div class="lead-head"><div>
-      <h2>${escapeHtml(lead.id)}</h2>
-      <div class="lead-time">${escapeHtml(dateText(lead.created_at))} — حملة: ${escapeHtml(lead.campaign_id || '—')}</div></div>
-      <div><span class="badge">${escapeHtml(STATUS_LABELS[lead.status] || lead.status)}</span>
-      <span class="badge score-${escapeHtml(lead.score_band || 'low')}">النقاط: ${escapeHtml(lead.score ?? 0)} (${escapeHtml(SCORE_BAND_LABELS[lead.score_band || 'low'])})</span>
-      ${lead.duplicate ? '<span class="badge badge-dup">مكرر</span>' : ''}</div></div>
-    <div class="lead-fields">
-      <div class="lead-field"><span>المسؤول</span><strong>${escapeHtml(lead.assigned_to || '—')}</strong></div>
-      <div class="lead-field"><span>موعد المتابعة</span><strong>${lead.follow_up_at ? escapeHtml(dateText(lead.follow_up_at)) : '—'}</strong></div>
+      <h2>${escapeHtml(lead.name || lead.id)}</h2>
+      <div class="lead-time">${escapeHtml(dateText(lead.created_at))} — ${escapeHtml(campaignName(lead.campaign_id))}</div></div>
+      <div class="lead-badges">
+        <span class="badge marker-${escapeHtml(marker.tone)}" title="حسب إفادة العميل في النموذج">${marker.tone === 'good' ? '●' : marker.tone === 'unknown' ? '○' : '●'} ${escapeHtml(marker.label)}</span>
+        <span class="badge status-badge status-${escapeHtml(lead.status)}">${escapeHtml(STATUS_LABELS[lead.status] || lead.status)}</span>
+        ${lead.duplicate ? '<span class="badge badge-dup">مكرر</span>' : ''}
+      </div></div>
+    <div class="lead-quick">
+      ${phone ? `<span class="lead-phone" dir="ltr">${escapeHtml(phone)}</span>` : '<span class="muted">رقم الموبايل داخل التفاصيل</span>'}
+      <span class="muted small">رقم الطلب: <span dir="ltr">${escapeHtml(lead.id)}</span></span>
     </div>
     <div class="row-actions">
       <label class="check-label"><input type="checkbox" data-select-lead="${escapeHtml(lead.id)}" ${selectedLeadIds.has(lead.id) ? 'checked' : ''} /> تحديد</label>
+      ${phone ? `<a class="secondary-button link-btn" href="tel:${escapeHtml(phone)}">اتصال</a>
+      <a class="secondary-button link-btn" href="${escapeHtml(waLink(phone))}" target="_blank" rel="noopener">واتساب</a>
+      <button type="button" class="secondary-button" data-copy-phone="${escapeHtml(phone)}">نسخ الرقم</button>` : ''}
       <button type="button" class="primary-button" data-open-lead="${escapeHtml(lead.id)}">فتح التفاصيل</button>
     </div>
-  </article>`).join('');
+  </article>`;
+  }).join('');
   list.querySelectorAll('[data-select-lead]').forEach((cb) => cb.addEventListener('change', () => {
     if (cb.checked) selectedLeadIds.add(cb.dataset.selectLead); else selectedLeadIds.delete(cb.dataset.selectLead);
     updateBulkBar();
   }));
   list.querySelectorAll('[data-open-lead]').forEach((b) => b.addEventListener('click', () => openLead(b.dataset.openLead)));
+  list.querySelectorAll('[data-copy-phone]').forEach((b) => b.addEventListener('click', () => copyText(b.dataset.copyPhone, b)));
   updateBulkBar();
 }
 
@@ -336,6 +381,19 @@ function updateBulkBar() {
 }
 
 $('#leadFilters').addEventListener('submit', (e) => { e.preventDefault(); selectedLeadIds.clear(); loadLeads(1); });
+for (const id of ['#filterCampaign', '#filterStatus', '#filterCredit', '#filterFrom', '#filterTo']) {
+  $(id).addEventListener('change', () => { selectedLeadIds.clear(); loadLeads(1); });
+}
+let searchTimer = null;
+$('#filterSearch').addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => { selectedLeadIds.clear(); loadLeads(1); }, 450);
+});
+$('#clearFiltersBtn').addEventListener('click', () => {
+  $('#leadFilters').reset();
+  selectedLeadIds.clear();
+  loadLeads(1);
+});
 $('#prevPageBtn').addEventListener('click', () => { if (leadPagination.has_prev) loadLeads(leadPagination.page - 1); });
 $('#nextPageBtn').addEventListener('click', () => { if (leadPagination.has_next) loadLeads(leadPagination.page + 1); });
 $('#exportCsvBtn').addEventListener('click', async () => {
@@ -379,23 +437,63 @@ async function openLead(id) {
     const phone = answers.phone || '';
     const waPhone = phone.replace(/^\+?20/, '').replace(/^0/, '');
     $('#leadDetailId').textContent = lead.id;
+    const markerTone = answers.creditHistory === 'regular' ? 'good'
+      : answers.creditHistory === 'sometimes_late' ? 'warn'
+      : answers.creditHistory === 'currently_late' ? 'bad' : 'unknown';
+    const markerLabel = answers.creditHistoryLabel || answers.creditHistory || 'سجل السداد غير مذكور';
+    const idx = leads.findIndex((l) => l.id === lead.id);
+    const prevLead = idx > 0 ? leads[idx - 1] : null;
+    const nextLead = idx >= 0 && idx < leads.length - 1 ? leads[idx + 1] : null;
+    const knownKeys = ['id','createdAt','screening','name','phone','workType','workTypeLabel','workDetail','workAddress','creditHistory','creditHistoryLabel','consent','consentAt','employmentSector','employmentSectorLabel','workplaceType','workplaceTypeLabel','workplaceTypeOther','jobTitle','jobTitleLabel','jobTitleOther'];
+    const extraFields = Object.entries(answers).filter(([k]) => !knownKeys.includes(k));
+    const field = (label, value) => value ? `<div class="lead-field"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>` : '';
     $('#leadDetail').innerHTML = `
+      <div class="detail-top">
+        <div>
+          <h3 class="detail-name">${escapeHtml(answers.name || lead.id)}</h3>
+          <div class="lead-time">رقم الطلب <span dir="ltr">${escapeHtml(lead.id)}</span> — ${escapeHtml(dateText(lead.created_at))} — ${escapeHtml(campaignName(lead.campaign_id))}</div>
+        </div>
+        <div class="lead-badges">
+          <span class="badge marker-${markerTone} big-badge" title="حسب إفادة العميل في النموذج">${markerTone === 'unknown' ? '○' : '●'} ${escapeHtml(markerLabel)}</span>
+          <span class="badge status-badge status-${escapeHtml(lead.status)} big-badge">${escapeHtml(STATUS_LABELS[lead.status] || lead.status)}</span>
+        </div>
+      </div>
       ${result.duplicates?.isDuplicate ? '<p class="dup-banner">هذا الطلب مكرر: نفس رقم الموبايل ظهر في نفس الحملة من قبل.</p>' : ''}
       ${(result.alsoAppliedVia || []).length ? `<p class="dup-banner">هذا العميل قدّم أيضًا عبر حملة أخرى: ${result.alsoAppliedVia.map((x) => escapeHtml(x.campaignName || x.campaignId)).join('، ')}</p>` : ''}
+      <div class="row-actions detail-actions">
+        ${phone ? `<a class="primary-button link-btn" href="tel:${escapeHtml(phone)}">اتصال ${escapeHtml(phone)}</a>
+        <a class="secondary-button link-btn" href="${escapeHtml(waLink(phone))}" target="_blank" rel="noopener">واتساب</a>
+        <button type="button" class="secondary-button" id="copyPhoneBtn">نسخ الرقم</button>` : ''}
+        <button type="button" class="secondary-button" id="copyCustomerBtn">نسخ بيانات العميل</button>
+        <span class="detail-nav">
+          <button type="button" class="secondary-button" id="prevLeadBtn" ${prevLead ? '' : 'disabled'}>→ الطلب السابق</button>
+          <button type="button" class="secondary-button" id="nextLeadBtn" ${nextLead ? '' : 'disabled'}>الطلب التالي ←</button>
+        </span>
+      </div>
+      <h3>بيانات التواصل</h3>
       <div class="lead-fields">
-        <div class="lead-field"><span>الاسم</span><strong>${escapeHtml(answers.name || '—')}</strong></div>
-        <div class="lead-field"><span>الموبايل</span><strong dir="ltr">${escapeHtml(phone)}</strong></div>
-        <div class="lead-field"><span>طبيعة الشغل</span><strong>${escapeHtml(answers.workTypeLabel || answers.workType || '—')}${answers.workDetail ? ` — ${escapeHtml(answers.workDetail)}` : ''}</strong></div>
-        <div class="lead-field"><span>عنوان الشغل</span><strong>${escapeHtml(answers.workAddress || '—')}</strong></div>
-        <div class="lead-field"><span>سجل السداد (حسب إفادة العميل)</span><strong>${escapeHtml(answers.creditHistoryLabel || answers.creditHistory || '—')}</strong></div>
-        ${Object.entries(answers).filter(([k])=>!['id','createdAt','screening','name','phone','workType','workTypeLabel','workDetail','workAddress','creditHistory','creditHistoryLabel','consentAt'].includes(k)).map(([k,v])=>`<div class="lead-field"><span>${escapeHtml(k)}</span><strong>${escapeHtml(typeof v==='object'?JSON.stringify(v):v)}</strong></div>`).join('')}
-        <div class="lead-field"><span>النقاط</span><strong>${escapeHtml(lead.score ?? 0)} (${escapeHtml(SCORE_BAND_LABELS[lead.score_band || 'low'])})</strong></div>
+        ${field('الاسم', answers.name)}
+        <div class="lead-field"><span>رقم الموبايل</span><strong dir="ltr">${escapeHtml(phone || '—')}</strong></div>
       </div>
-      <p class="screening-note">التقييم للترتيب فقط — not a final lending decision; human review required. إجابة الآي سكور من العميل فقط؛ لا يوجد استعلام ائتماني أو قرار أهلية آلي.</p>
-      <div class="row-actions">
-        ${waPhone ? `<a class="secondary-button link-btn" href="https://wa.me/20${escapeHtml(waPhone)}" target="_blank" rel="noopener">واتساب</a>` : ''}
-        ${phone ? `<a class="secondary-button link-btn" href="tel:${escapeHtml(phone)}" dir="ltr">اتصال</a>` : ''}
+      <h3>بيانات العمل</h3>
+      <div class="lead-fields">
+        ${field('طبيعة العمل', answers.workTypeLabel || answers.workType)}
+        ${field('قطاع العمل', answers.employmentSectorLabel)}
+        ${field('نوع جهة العمل', answers.workplaceTypeLabel)}
+        ${field('المسمى الوظيفي', answers.jobTitleLabel || answers.jobTitle)}
+        ${field('تفاصيل العمل', answers.workDetail)}
+        ${field('عنوان العمل / المحافظة', answers.workAddress)}
       </div>
+      <h3>باقي بيانات الطلب</h3>
+      <div class="lead-fields">
+        <div class="lead-field"><span>سجل السداد (حسب إفادة العميل)</span><strong>${escapeHtml(markerLabel)}</strong></div>
+        ${field('الموافقة على استخدام البيانات', answers.consent === true ? 'نعم' : answers.consent === false ? 'لا' : '')}
+        ${extraFields.map(([k, v]) => field(k, typeof v === 'object' ? JSON.stringify(v) : v)).join('')}
+        <div class="lead-field"><span>النقاط (للترتيب فقط)</span><strong>${escapeHtml(lead.score ?? 0)} (${escapeHtml(SCORE_BAND_LABELS[lead.score_band || 'low'])})</strong></div>
+        ${field('المسؤول', lead.assigned_to)}
+        ${lead.follow_up_at ? field('موعد المتابعة', dateText(lead.follow_up_at)) : ''}
+      </div>
+      <p class="screening-note">علامة سجل السداد من إجابة العميل نفسه في النموذج، والنقاط للترتيب فقط — not a final lending decision; human review required. لا يوجد استعلام آي سكور فعلي أو قرار أهلية آلي.</p>
       <form id="leadUpdateForm" class="form-grid">
         <label>الحالة<select id="leadStatus">${Object.entries(STATUS_LABELS).map(([v, l]) => `<option value="${v}" ${v === lead.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>المسؤول (معرّف)<input id="leadAssignee" value="${escapeHtml(lead.assigned_to || '')}" dir="ltr" /></label>
@@ -412,6 +510,20 @@ async function openLead(id) {
       <h3>الوسوم</h3>
       <p>${(result.tags || []).map((t) => `<span class="badge">${escapeHtml(t)}</span>`).join(' ') || 'لا توجد وسوم.'}</p>
       <form id="leadTagForm" class="form-grid"><label>وسم جديد<input id="leadTagInput" required maxlength="50" /></label><button class="secondary-button" type="submit">إضافة وسم</button></form>`;
+    $('#copyPhoneBtn')?.addEventListener('click', (e) => copyText(phone, e.currentTarget));
+    $('#copyCustomerBtn').addEventListener('click', (e) => copyText([
+      `الاسم: ${answers.name || '—'}`,
+      `الموبايل: ${phone || '—'}`,
+      `رقم الطلب: ${lead.id}`,
+      `الحملة: ${campaignName(lead.campaign_id)}`,
+      `الحالة: ${STATUS_LABELS[lead.status] || lead.status}`,
+      `سجل السداد (حسب إفادة العميل): ${markerLabel}`,
+      answers.workTypeLabel ? `طبيعة العمل: ${answers.workTypeLabel}` : '',
+      answers.workDetail ? `تفاصيل العمل: ${answers.workDetail}` : '',
+      answers.workAddress ? `عنوان العمل: ${answers.workAddress}` : '',
+    ].filter(Boolean).join('\n'), e.currentTarget));
+    $('#prevLeadBtn')?.addEventListener('click', () => prevLead && openLead(prevLead.id));
+    $('#nextLeadBtn')?.addEventListener('click', () => nextLead && openLead(nextLead.id));
     $('#leadDetailCard').hidden = false;
     $('#leadDetailCard').scrollIntoView({ behavior: 'smooth' });
     $('#leadUpdateForm').addEventListener('submit', async (e) => {
