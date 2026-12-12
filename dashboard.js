@@ -19,6 +19,7 @@ let leadPagination = { page: 1, per_page: 20, total: 0, total_pages: 1, has_next
 let selectedLeadIds = new Set();
 let formFields = [];
 let currentLeadDetail = null;
+let openLeadId = null;
 let leadSummaryData = null;
 
 const campaignName = (id) => campaigns.find((c) => c.id === id)?.name || id || '—';
@@ -343,7 +344,7 @@ function renderLeads() {
   list.innerHTML = leads.map((lead) => {
     const marker = lead.repayment || { label: 'سجل السداد غير مذكور', tone: 'unknown' };
     const phone = lead.phone || '';
-    return `<article class="lead-card tone-border-${escapeHtml(marker.tone)}">
+    return `<article class="lead-card tone-border-${escapeHtml(marker.tone)}${openLeadId === lead.id ? ' is-open' : ''}" data-lead-card="${escapeHtml(lead.id)}">
     <div class="lead-head"><div>
       <h2>${escapeHtml(lead.name || lead.id)}</h2>
       <div class="lead-time">${escapeHtml(dateText(lead.created_at))} — ${escapeHtml(campaignName(lead.campaign_id))}</div></div>
@@ -361,7 +362,7 @@ function renderLeads() {
       ${phone ? `<a class="secondary-button link-btn" href="tel:${escapeHtml(phone)}">اتصال</a>
       <a class="secondary-button link-btn" href="${escapeHtml(waLink(phone))}" target="_blank" rel="noopener">واتساب</a>
       <button type="button" class="secondary-button" data-copy-phone="${escapeHtml(phone)}">نسخ الرقم</button>` : ''}
-      <button type="button" class="primary-button" data-open-lead="${escapeHtml(lead.id)}">فتح التفاصيل</button>
+      <button type="button" class="primary-button" data-open-lead="${escapeHtml(lead.id)}" aria-expanded="${openLeadId === lead.id ? 'true' : 'false'}">${openLeadId === lead.id ? 'إغلاق التفاصيل' : 'فتح التفاصيل'}</button>
     </div>
   </article>`;
   }).join('');
@@ -371,6 +372,13 @@ function renderLeads() {
   }));
   list.querySelectorAll('[data-open-lead]').forEach((b) => b.addEventListener('click', () => openLead(b.dataset.openLead)));
   list.querySelectorAll('[data-copy-phone]').forEach((b) => b.addEventListener('click', () => copyText(b.dataset.copyPhone, b)));
+  // Re-mount the open detail inside its card after a list re-render
+  // (filter/page/update), so it never jumps to a separate panel.
+  if (openLeadId && !leads.some((l) => l.id === openLeadId)) { openLeadId = null; currentLeadDetail = null; }
+  if (openLeadId && currentLeadDetail?.lead?.id === openLeadId) {
+    const card = list.querySelector(`[data-lead-card="${CSS.escape(openLeadId)}"]`);
+    if (card) mountLeadDetail(card, currentLeadDetail);
+  }
   updateBulkBar();
 }
 
@@ -427,16 +435,59 @@ $('#bulkApplyBtn').addEventListener('click', async () => {
 });
 
 // Lead detail (single-lead decrypt — answers appear only here, never in bulk).
-async function openLead(id) {
+// Accordion: details expand inline directly under the request card.
+function closeLeadDetail() {
+  document.querySelectorAll('.lead-inline-detail').forEach((el) => el.remove());
+  document.querySelectorAll('[data-lead-card].is-open').forEach((el) => el.classList.remove('is-open'));
+  document.querySelectorAll('[data-open-lead]').forEach((b) => { b.textContent = 'فتح التفاصيل'; b.setAttribute('aria-expanded', 'false'); });
+  openLeadId = null;
+}
+
+function leadCardEl(id) {
+  return document.querySelector(`[data-lead-card="${CSS.escape(id)}"]`);
+}
+
+async function openLead(id, { force = false, scroll = true } = {}) {
+  if (openLeadId === id && !force) { closeLeadDetail(); currentLeadDetail = null; return; }
   clearError();
+  closeLeadDetail();
+  const card = leadCardEl(id);
+  if (!card) return;
+  openLeadId = id;
+  card.classList.add('is-open');
+  const toggleBtn = card.querySelector('[data-open-lead]');
+  if (toggleBtn) { toggleBtn.textContent = 'إغلاق التفاصيل'; toggleBtn.setAttribute('aria-expanded', 'true'); }
+  const box = document.createElement('div');
+  box.className = 'lead-inline-detail';
+  box.innerHTML = '<p class="muted detail-loading">جارٍ تحميل التفاصيل…</p>';
+  card.append(box);
+  if (scroll) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   try {
     const { result } = await api(`/api/admin/leads/${encodeURIComponent(id)}`);
+    if (openLeadId !== id) return; // user closed/switched while loading
     currentLeadDetail = result;
+    mountLeadDetail(card, result);
+  } catch (error) {
+    if (openLeadId !== id) return;
+    box.innerHTML = `<p class="error detail-error">تعذر تحميل التفاصيل. ${escapeHtml(error.message || '')}</p>
+      <button type="button" class="secondary-button" data-retry-lead="${escapeHtml(id)}">حاول تاني</button>`;
+    box.querySelector('[data-retry-lead]')?.addEventListener('click', () => openLead(id, { force: true, scroll: false }));
+  }
+}
+
+function mountLeadDetail(card, result) {
+  card.querySelector('.lead-inline-detail')?.remove();
+  const box = document.createElement('div');
+  box.className = 'lead-inline-detail';
+  box.innerHTML = leadDetailHtml(result);
+  card.append(box);
+  bindLeadDetail(box, result);
+}
+
+function leadDetailHtml(result) {
     const lead = result.lead;
     const answers = lead.answers || {};
     const phone = answers.phone || '';
-    const waPhone = phone.replace(/^\+?20/, '').replace(/^0/, '');
-    $('#leadDetailId').textContent = lead.id;
     const markerTone = answers.creditHistory === 'regular' ? 'good'
       : answers.creditHistory === 'sometimes_late' ? 'warn'
       : answers.creditHistory === 'currently_late' ? 'bad' : 'unknown';
@@ -447,7 +498,8 @@ async function openLead(id) {
     const knownKeys = ['id','createdAt','screening','name','phone','workType','workTypeLabel','workDetail','workAddress','creditHistory','creditHistoryLabel','consent','consentAt','employmentSector','employmentSectorLabel','workplaceType','workplaceTypeLabel','workplaceTypeOther','jobTitle','jobTitleLabel','jobTitleOther'];
     const extraFields = Object.entries(answers).filter(([k]) => !knownKeys.includes(k));
     const field = (label, value) => value ? `<div class="lead-field"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>` : '';
-    $('#leadDetail').innerHTML = `
+    return `
+
       <div class="detail-top">
         <div>
           <h3 class="detail-name">${escapeHtml(answers.name || lead.id)}</h3>
@@ -510,8 +562,19 @@ async function openLead(id) {
       <h3>الوسوم</h3>
       <p>${(result.tags || []).map((t) => `<span class="badge">${escapeHtml(t)}</span>`).join(' ') || 'لا توجد وسوم.'}</p>
       <form id="leadTagForm" class="form-grid"><label>وسم جديد<input id="leadTagInput" required maxlength="50" /></label><button class="secondary-button" type="submit">إضافة وسم</button></form>`;
-    $('#copyPhoneBtn')?.addEventListener('click', (e) => copyText(phone, e.currentTarget));
-    $('#copyCustomerBtn').addEventListener('click', (e) => copyText([
+}
+
+function bindLeadDetail(box, result) {
+    const lead = result.lead;
+    const answers = lead.answers || {};
+    const phone = answers.phone || '';
+    const markerLabel = answers.creditHistoryLabel || answers.creditHistory || 'سجل السداد غير مذكور';
+    const idx = leads.findIndex((l) => l.id === lead.id);
+    const prevLead = idx > 0 ? leads[idx - 1] : null;
+    const nextLead = idx >= 0 && idx < leads.length - 1 ? leads[idx + 1] : null;
+    const id = lead.id;
+    box.querySelector('#copyPhoneBtn')?.addEventListener('click', (e) => copyText(phone, e.currentTarget));
+    box.querySelector('#copyCustomerBtn').addEventListener('click', (e) => copyText([
       `الاسم: ${answers.name || '—'}`,
       `الموبايل: ${phone || '—'}`,
       `رقم الطلب: ${lead.id}`,
@@ -522,36 +585,33 @@ async function openLead(id) {
       answers.workDetail ? `تفاصيل العمل: ${answers.workDetail}` : '',
       answers.workAddress ? `عنوان العمل: ${answers.workAddress}` : '',
     ].filter(Boolean).join('\n'), e.currentTarget));
-    $('#prevLeadBtn')?.addEventListener('click', () => prevLead && openLead(prevLead.id));
-    $('#nextLeadBtn')?.addEventListener('click', () => nextLead && openLead(nextLead.id));
-    $('#leadDetailCard').hidden = false;
-    $('#leadDetailCard').scrollIntoView({ behavior: 'smooth' });
-    $('#leadUpdateForm').addEventListener('submit', async (e) => {
+    box.querySelector('#prevLeadBtn')?.addEventListener('click', () => prevLead && openLead(prevLead.id));
+    box.querySelector('#nextLeadBtn')?.addEventListener('click', () => nextLead && openLead(nextLead.id));
+    box.querySelector('#leadUpdateForm').addEventListener('submit', async (e) => {
       e.preventDefault(); clearError();
       try {
         await api(`/api/admin/leads/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({
-          status: $('#leadStatus').value,
-          assigned_to: $('#leadAssignee').value.trim() || null,
-          follow_up_at: $('#leadFollowUp').value ? new Date($('#leadFollowUp').value).toISOString() : null,
+          status: box.querySelector('#leadStatus').value,
+          assigned_to: box.querySelector('#leadAssignee').value.trim() || null,
+          follow_up_at: box.querySelector('#leadFollowUp').value ? new Date(box.querySelector('#leadFollowUp').value).toISOString() : null,
         }) });
-        await openLead(id); await loadLeads(leadPagination.page);
+        await openLead(id, { force: true, scroll: false }); await loadLeads(leadPagination.page);
       } catch (error) { fail(error); }
     });
-    $('#leadNoteForm').addEventListener('submit', async (e) => {
+    box.querySelector('#leadNoteForm').addEventListener('submit', async (e) => {
       e.preventDefault(); clearError();
       try {
-        await api(`/api/admin/leads/${encodeURIComponent(id)}/notes`, { method: 'POST', body: JSON.stringify({ body: $('#leadNoteBody').value }) });
-        await openLead(id);
+        await api(`/api/admin/leads/${encodeURIComponent(id)}/notes`, { method: 'POST', body: JSON.stringify({ body: box.querySelector('#leadNoteBody').value }) });
+        await openLead(id, { force: true, scroll: false });
       } catch (error) { fail(error); }
     });
-    $('#leadTagForm').addEventListener('submit', async (e) => {
+    box.querySelector('#leadTagForm').addEventListener('submit', async (e) => {
       e.preventDefault(); clearError();
       try {
-        await api(`/api/admin/leads/${encodeURIComponent(id)}/tags`, { method: 'POST', body: JSON.stringify({ tag: $('#leadTagInput').value }) });
-        await openLead(id);
+        await api(`/api/admin/leads/${encodeURIComponent(id)}/tags`, { method: 'POST', body: JSON.stringify({ tag: box.querySelector('#leadTagInput').value }) });
+        await openLead(id, { force: true, scroll: false });
       } catch (error) { fail(error); }
     });
-  } catch (error) { fail(error); }
 }
 
 // ------------------------------------------------------- privacy settings ---

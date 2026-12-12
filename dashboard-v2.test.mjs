@@ -77,3 +77,19 @@ test('credit filter + summary fields work over encrypted records', async () => {
   assert.equal(summarizeLeads(all).regular, 1);
   assert.equal(summarizeLeads(all).late, 2);
 });
+
+test('lead details expand inline under the card, no bottom panel', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const [html, js] = await Promise.all([
+    readFile(new URL('./dashboard.html', import.meta.url), 'utf8'),
+    readFile(new URL('./dashboard.js', import.meta.url), 'utf8'),
+  ]);
+  assert.equal(html.includes('leadDetailCard'), false);
+  assert.equal(js.includes('leadDetailCard'), false);
+  assert.match(js, /lead-inline-detail/);
+  assert.match(js, /data-lead-card/);
+  assert.match(js, /إغلاق التفاصيل/);
+  assert.match(js, /aria-expanded/);
+  // Single-open accordion: opening closes any previously open detail first.
+  assert.match(js, /closeLeadDetail\(\);\n  const card = leadCardEl\(id\);/);
+});
