@@ -42,3 +42,53 @@
 .campaign-public-url{display:grid;gap:6px;font-weight:700;margin:14px 0}
 .campaign-public-url input{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid #c9c7bf;border-radius:8px;background:#fff;font:14px Arial,sans-serif}
 @media(max-width:650px){.hub-nav button{flex:1 1 45%}.form-grid,.filters-grid{grid-template-columns:1fr}.field-row{grid-template-columns:1fr 1fr}.card{padding:16px}.form-grid button{justify-self:stretch}}@media(max-width:650px){.dash-header{height:70px;padding:0 17px}.brand{font-size:13px}.brand img{width:42px;height:42px}.dash-label{font-size:12px}.dash-main{width:calc(100% - 24px);margin:28px auto 50px}.login-card{padding:25px 20px;margin:6vh auto}.dash-title-row{align-items:flex-start;flex-direction:column}.dash-title-row h1{font-size:29px}.dash-title-row .secondary-button{align-self:stretch}.toolbar{grid-template-columns:auto 1fr;gap:10px;padding:12px}.search-label{justify-self:start}.toolbar input{grid-column:1/-1}.lead-card{padding:16px}.lead-head h2{font-size:17px}.lead-fields{grid-template-columns:1fr 1fr;gap:10px}.lead-field strong{font-size:14px}.empty-state{padding:30px 15px}}
+
+/* CRM v2 — requests at a glance */
+.summary-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:6px 0 18px}
+.summary-item{background:#fff6ed;border:1px solid #ead9c4;border-radius:12px;padding:14px 10px;text-align:center;display:grid;gap:2px}
+.summary-item strong{font-size:28px;line-height:1.2;color:var(--orange-dark)}
+.summary-item span{font-size:14px;font-weight:700;color:var(--muted)}
+.summary-item.tone-good{background:#eef5e6;border-color:#b9d3a4}.summary-item.tone-good strong{color:#2f6b1e}
+.summary-item.tone-bad{background:#fdeeee;border-color:#efb8b8}.summary-item.tone-bad strong{color:#a11f1f}
+.summary-item.tone-unknown{background:#f1efe9;border-color:#d8d4c8}.summary-item.tone-unknown strong{color:#5c5a52}
+.filters-form{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:6px}
+.filters-form label{display:grid;gap:6px;font-size:15px;font-weight:700}
+.filters-form input,.filters-form select{height:52px;border:1px solid #c9c7bf;border-radius:8px;padding:10px 12px;background:#fff;color:var(--ink);font:16px var(--font);width:100%}
+.filters-form .filter-search{grid-column:1/-1}
+.filters-form .filter-search input{height:58px;font-size:17px}
+.filter-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center;grid-column:1/-1}
+.advanced-filters{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:#fcfaf5}
+.advanced-filters summary{cursor:pointer;font-weight:800;font-size:15px;color:var(--orange-dark)}
+.advanced-filters .form-grid{margin-top:14px}
+.lead-card{border-inline-start:6px solid #d8d4c8}
+.lead-card.tone-border-good{border-inline-start-color:#4c9a2a}
+.lead-card.tone-border-warn{border-inline-start-color:#d9a514}
+.lead-card.tone-border-bad{border-inline-start-color:#c0392b}
+.lead-badges{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.badge.marker-good{background:#e7f3dd;border-color:#7ab648;color:#26550f;font-size:14px;padding:6px 14px}
+.badge.marker-warn{background:#fdf3d7;border-color:#c9a227;color:#6b5410;font-size:14px;padding:6px 14px}
+.badge.marker-bad{background:#fbe4e4;border-color:#c0392b;color:#8c1d12;font-size:14px;padding:6px 14px}
+.badge.marker-unknown{background:#eceae6;border-color:#c9c7bf;color:#5c5a52;font-size:14px;padding:6px 14px}
+.badge.status-badge{font-size:14px;padding:6px 14px}
+.badge.big-badge{font-size:16px;padding:8px 18px}
+.lead-quick{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;margin-bottom:6px}
+.lead-phone{font-size:21px;font-weight:800;letter-spacing:.5px}
+.lead-head h2{font-size:22px}
+.detail-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;border-bottom:2px solid #eeeae2;padding-bottom:14px;margin-bottom:14px}
+.detail-name{margin:0;font-size:28px}
+.detail-actions{margin:0 0 8px}
+.detail-nav{margin-inline-start:auto;display:flex;gap:8px}
+#leadDetail h3{font-size:19px;color:var(--orange-dark);border-bottom:1px solid #eeeae2;padding-bottom:6px}
+.lead-field span{font-size:13px}
+.lead-field strong{font-size:17px}
+@media(max-width:900px){.summary-strip{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:650px){
+  .summary-strip{grid-template-columns:repeat(2,1fr)}
+  .filters-form{grid-template-columns:1fr}
+  .filter-actions button{flex:1}
+  .lead-badges{justify-content:flex-start}
+  .lead-head{flex-direction:column}
+  .detail-nav{margin-inline-start:0;width:100%}
+  .detail-nav button{flex:1}
+  .row-actions .primary-button,.row-actions .secondary-button{flex:1;text-align:center;justify-content:center}
+}
