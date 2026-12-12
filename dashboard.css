@@ -78,7 +78,7 @@
 .detail-name{margin:0;font-size:28px}
 .detail-actions{margin:0 0 8px}
 .detail-nav{margin-inline-start:auto;display:flex;gap:8px}
-#leadDetail h3{font-size:19px;color:var(--orange-dark);border-bottom:1px solid #eeeae2;padding-bottom:6px}
+.lead-inline-detail h3{font-size:19px;color:var(--orange-dark);border-bottom:1px solid #eeeae2;padding-bottom:6px}
 .lead-field span{font-size:13px}
 .lead-field strong{font-size:17px}
 @media(max-width:900px){.summary-strip{grid-template-columns:repeat(3,1fr)}}
@@ -92,3 +92,7 @@
   .detail-nav button{flex:1}
   .row-actions .primary-button,.row-actions .secondary-button{flex:1;text-align:center;justify-content:center}
 }
+.lead-card.is-open{border-color:#d99b6e;box-shadow:0 8px 26px #34271314}
+.lead-inline-detail{border-top:2px solid #f0e2d4;margin-top:16px;padding-top:16px}
+.detail-loading{font-size:16px;padding:10px 0}
+.detail-error{font-size:15px}
