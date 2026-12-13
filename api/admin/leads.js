@@ -3,7 +3,7 @@ import { queryCustomers, customersCsv } from '../../lib/customer-query.js';
 import {
   applyLeadFilters, buildLeadsCsv, can, decryptLeadAnswers, defaultStore,
   findDuplicates, guard, listSafeLead, paginate, parseLeadFilters,
-  parsePagination, queryOf, readBody, routeSegments, validateBulkAction,
+  parsePagination, queryOf, readBody, routeSegments, summarizeLeads, validateBulkAction,
   validateLeadPatch, validateNote, validateTag,
 } from '../../lib/crm.js';
 
@@ -178,10 +178,12 @@ export function createLeadsHandler(store) {
           return null;
         });
         if (!filters) return;
-        if (query.q || query.answer_key) {
+        if (query.q || query.answer_key || query.credit || query.summary === '1') {
           if (!['owner','administrator'].includes(caller.role)) return json(res,403,{error:'البحث في بيانات العملاء متاح للمالك أو المدير فقط.'});
-          const matches=await queryCustomers(store,filters,query);
-          return json(res,200,{leads:matches.slice(offset,offset+perPage),pagination:paginate(matches.length,page,perPage)});
+          const matches=await queryCustomers(store,filters,query,{includeSummary:query.summary === '1'});
+          const body={leads:matches.slice(offset,offset+perPage),pagination:paginate(matches.length,page,perPage)};
+          if (query.summary === '1') body.summary=summarizeLeads(matches);
+          return json(res,200,body);
         }
         const result = await store.listLeads({ filters, page, perPage });
         let leads = [];
