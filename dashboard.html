@@ -32,20 +32,20 @@
 
     <section id="dashboard" hidden>
       <div class="dash-title-row">
-        <div><p class="eyebrow">One Way Finance</p><h1>لوحة الإدارة</h1><p class="muted">الحملات وصفحات الهبوط والنماذج وإدارة العملاء — كلها هنا.</p></div>
+        <div><h1>لوحة الإدارة</h1></div>
         <button id="logoutBtn" class="secondary-button" type="button">تسجيل الخروج</button>
       </div>
       <nav class="hub-nav" aria-label="أقسام لوحة الإدارة">
-        <button type="button" data-section="campaigns" class="active">الحملات</button>
+        <button type="button" data-section="crm" class="active">الطلبات <span id="navLeadCount" class="nav-count" aria-label="عدد الطلبات" aria-live="polite" hidden></span></button>
+        <button type="button" data-section="campaigns">الحملات</button>
         <button type="button" data-section="page">منشئ الصفحة</button>
         <button type="button" data-section="form">منشئ النموذج</button>
-        <button type="button" data-section="crm">إدارة العملاء (CRM) <span id="navLeadCount" class="nav-count" aria-label="عدد الطلبات" aria-live="polite" hidden></span></button>
         <button type="button" data-section="settings">الإعدادات</button>
       </nav>
       <div class="error" id="dashboardError" role="alert"></div>
 
       <!-- Campaigns -->
-      <section class="hub-section" id="section-campaigns">
+      <section class="hub-section" id="section-campaigns" hidden>
         <div class="card">
           <h2>حملة جديدة</h2>
           <form id="campaignForm" class="form-grid">
@@ -127,37 +127,32 @@
       </section>
 
       <!-- CRM -->
-      <section class="hub-section" id="section-crm" hidden>
+      <section class="hub-section" id="section-crm">
         <div class="card">
-          <div class="crm-heading"><div><p class="crm-eyebrow">إدارة العملاء</p><h2>الطلبات الواردة</h2><p class="crm-intro">راجع طلبات العملاء وتابعها من مكان واحد.</p></div></div>
-          <form id="leadFilters" class="form-grid filters-grid">
-            <label>بحث بالاسم أو الهاتف أو رقم الطلب<input id="filterSearch" placeholder="اكتب كلمة للبحث" /></label>
-            <label>الحملة<select id="filterCampaign"><option value="">كل الحملات</option></select></label>
-            <label>الحالة
-              <select id="filterStatus"><option value="">كل الحالات</option></select>
-            </label>
-            <details class="advanced-filters"><summary>خيارات بحث إضافية</summary><div class="form-grid filters-grid">
+          <div class="inbox-head"><h2>طلبات العملاء</h2><button id="refreshInbox" type="button" class="secondary-button">تحديث</button></div>
+          <form id="leadFilters" class="form-grid">
+            <input id="filterSearch" type="search" aria-label="بحث بالاسم أو الهاتف أو رقم الطلب" placeholder="الاسم أو الموبايل أو رقم الطلب" />
+            <select id="filterCampaign" aria-label="الحملة"><option value="">كل الحملات</option></select>
+            <select id="filterStatus" aria-label="الحالة"><option value="">كل الحالات</option></select>
+            <button class="primary-button" type="submit">بحث</button>
+            <button class="secondary-button" type="button" id="resetInbox">مسح الفلاتر</button>
+            <details class="advanced-filters"><summary>بحث متقدم وتصدير</summary><div class="form-grid filters-grid">
             <label>مفتاح إجابة النموذج<input id="filterAnswerKey" dir="ltr" placeholder="مثال: city" /></label>
             <label>تحتوي الإجابة على<input id="filterAnswerValue" /></label>
             <label>من تاريخ<input id="filterFrom" type="date" /></label>
             <label>إلى تاريخ<input id="filterTo" type="date" /></label>
-            </div></details>
-            <button class="primary-button" type="submit">تطبيق الفلاتر</button>
             <button id="exportCsvBtn" class="secondary-button" type="button">تصدير CSV</button>
             <label class="check-label"><input id="exportAnswers" type="checkbox" /> تضمين بيانات الاتصال وإجابات العملاء في التصدير</label>
+            </div><p class="muted small">البحث في بيانات العملاء للمالك والمدير حتى ٥٠٠٠ طلب. حدّد الفترة أو الحملة لتضييق البحث.</p></details>
           </form>
-          <p class="muted small">البحث في الأسماء والهواتف والإجابات متاح للمالك والمدير. حدد الحملة أو الفترة للبحث في ٥٠٠٠ طلب كحد أقصى.</p>
-          <div class="toolbar crm-toolbar"><div class="count-box"><strong id="leadCount">0</strong><span>طلب</span></div><span id="leadPageInfo" class="muted"></span></div>
+          <div id="quickStatus" role="group" aria-label="تصفية سريعة بالحالة"></div>
+          <div class="inbox-summary" role="status"><span>النتائج <strong id="leadCount">0</strong></span><span id="leadPageInfo"></span><span id="inboxMessage"></span></div>
           <div id="leadList" class="lead-list" aria-live="polite"></div>
           <div class="pager">
             <button id="prevPageBtn" class="secondary-button" type="button">السابق</button>
             <span id="pageLabel"></span>
             <button id="nextPageBtn" class="secondary-button" type="button">التالي</button>
           </div>
-        </div>
-        <div class="card crm-detail-card" id="leadDetailCard" tabindex="-1" hidden>
-          <div class="detail-heading"><div><p class="crm-eyebrow">ملف العميل</p><h2 id="leadDetailName">تفاصيل العميل</h2><span id="leadDetailId" class="reference"></span></div><button id="closeLeadDetail" class="secondary-button" type="button">إغلاق التفاصيل</button></div>
-          <div id="leadDetail"></div>
         </div>
       </section>
 
