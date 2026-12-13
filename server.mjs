@@ -211,7 +211,7 @@ const server = http.createServer(async (req,res) => {
       }
       if (rateLimited(req,'admin-login')) return json(res,429,{error:'محاولات كتير في وقت قصير. حاول بعد دقيقة.'});
       const data=await readBody(req);
-      if (!(await matchesAdminLogin(data?.token))) return json(res,401,{error:'رمز الإدارة غير صحيح.'});
+      if (!(await matchesAdminLogin(data?.token))) return json(res,401,{error:'كلمة المرور غير صحيحة.'});
       await setAdminSession(req,res);
       return json(res,200,{ok:true,expiresInSeconds:ADMIN_SESSION_TTL_SECONDS});
     }

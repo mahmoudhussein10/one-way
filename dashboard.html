@@ -20,14 +20,18 @@
     <section class="login-card" id="loginCard">
       <p class="eyebrow">دخول الموظفين</p>
       <h1>لوحة الإدارة،<br><em>في مكان واحد.</em></h1>
-      <p class="muted">اكتب رمز الإدارة لعرض الحملات والطلبات.</p>
-      <form id="loginForm">
-        <label for="adminToken">رمز لوحة الإدارة</label>
-        <input id="adminToken" type="password" autocomplete="current-password" required />
+      <p class="muted">اكتب كلمة المرور للدخول إلى لوحة الإدارة.</p>
+      <form id="loginForm" method="post" action="/api/admin/session" autocomplete="on">
+        <input type="hidden" name="username" autocomplete="username" value="admin" />
+        <label for="adminPassword">كلمة المرور</label>
+        <div class="password-field">
+          <input id="adminPassword" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" dir="auto" maxlength="256" required />
+          <button id="togglePassword" type="button" aria-controls="adminPassword">إظهار</button>
+        </div>
         <div class="error" id="loginError" role="alert"></div>
         <button class="primary-button" type="submit">دخول لوحة الإدارة</button>
       </form>
-      <p class="privacy-hint">تفضل الجلسة مفتوحة على هذا الجهاز لمدة 30 يومًا أو لحد ما تسجل الخروج. لا تشارك رمز الإدارة.</p>
+      <p class="privacy-hint">هتفضل مسجّل الدخول لمدة 30 يوم أو لحد ما تسجّل خروج. احفظ كلمة المرور في المتصفح على جهازك الشخصي بس.</p>
     </section>
 
     <section id="dashboard" hidden>

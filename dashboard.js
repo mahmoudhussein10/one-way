@@ -24,7 +24,7 @@ let hasNewRequests = false;
 
 async function api(path, options = {}) {
   const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json', ...(options.headers || {}) }, ...options });
-  if (response.status === 401) { showLogin('انتهت جلسة الدخول. اكتب الرمز مرة تانية.'); throw new Error('unauthorized'); }
+  if (response.status === 401) { showLogin('انتهت جلسة الدخول. اكتب كلمة المرور مرة تانية.'); throw new Error('unauthorized'); }
   const text = await response.text();
   let result = null;
   try { result = text ? JSON.parse(text) : null; } catch { result = null; }
@@ -584,17 +584,25 @@ $('#privacyForm').addEventListener('submit', async (event) => {
 });
 
 // ------------------------------------------------------------------- auth ---
+const passwordInput = $('#adminPassword');
+function showPassword(visible) {
+  passwordInput.type = visible ? 'text' : 'password';
+  $('#togglePassword').textContent = visible ? 'إخفاء' : 'إظهار';
+}
+$('#togglePassword').addEventListener('click', () => showPassword(passwordInput.type === 'password'));
 $('#loginForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = event.currentTarget.querySelector('button[type="submit"]');
-  const token = $('#adminToken').value;
+  showPassword(false);
+  const password = passwordInput.value;
   loginError.textContent = ''; button.disabled = true; button.textContent = 'جارٍ التحقق...';
   try {
-    const session = await fetch('/api/admin/session', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+    const session = await fetch('/api/admin/session', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: password }) });
     const sessionResult = await session.json();
+    if (session.status === 401) throw new Error('كلمة المرور غير صحيحة.');
     if (!session.ok) throw new Error(sessionResult.error || 'تعذر تسجيل الدخول.');
-    $('#adminToken').value = '';
     showDashboard();
+    passwordInput.value = '';
     await initHub();
   } catch (error) { loginError.textContent = error.message; }
   finally { button.disabled = false; button.textContent = 'دخول لوحة الإدارة'; }

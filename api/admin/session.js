@@ -12,7 +12,7 @@ export default async function handler(req,res) {
     }
     if (await rateLimited(req,'admin-login')) return json(res,429,{error:'محاولات كتير في وقت قصير. حاول بعد دقيقة.'});
     const data=await readJson(req);
-    if (!(await matchesAdminLogin(data?.token))) return json(res,401,{error:'رمز الإدارة غير صحيح.'});
+    if (!(await matchesAdminLogin(data?.token))) return json(res,401,{error:'كلمة المرور غير صحيحة.'});
     const session = await createAdminSession(supabaseSessionStore());
     setAdminSessionCookie(req,res,session.id);
     return json(res,200,{ok:true,expiresInSeconds:ADMIN_SESSION_TTL_SECONDS});

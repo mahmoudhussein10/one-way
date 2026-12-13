@@ -117,3 +117,7 @@
  #leadList>.empty-state,#leadList>.lead-card:only-child{grid-column:1/-1}
  #section-crm .contact-actions>*{flex:auto;padding:7px 9px}
 }
+
+.password-field{display:flex;align-items:center;gap:8px}
+.password-field input{min-width:0;flex:1}
+.password-field button{min-height:48px;min-width:68px;border:1px solid var(--line);border-radius:8px;color:var(--orange-dark);background:var(--cream);cursor:pointer;font:700 14px var(--font)}
