@@ -23,6 +23,132 @@ let searchTimer;
 let listVersion = 0;
 let appliedFilters = '';
 let hasNewRequests = false;
+let activeView = 'all';
+const loadedLeadRecords = new Map(); // id -> full decrypted lead object (in-memory only)
+
+// Local review state (browser-only, stores ONLY opaque lead IDs & timestamp — no customer PII).
+const REVIEW_STORAGE_KEY = 'owf_admin_review_state_v1';
+function loadReviewState() {
+  try {
+    const raw = localStorage.getItem(REVIEW_STORAGE_KEY);
+    if (!raw) return { seenIds: [], sentIds: [], lastSeenAt: null };
+    const parsed = JSON.parse(raw);
+    return {
+      seenIds: Array.isArray(parsed.seenIds) ? parsed.seenIds : [],
+      sentIds: Array.isArray(parsed.sentIds) ? parsed.sentIds : [],
+      lastSeenAt: typeof parsed.lastSeenAt === 'string' ? parsed.lastSeenAt : null,
+    };
+  } catch {
+    return { seenIds: [], sentIds: [], lastSeenAt: null };
+  }
+}
+const reviewState = loadReviewState();
+const seenLeadIds = new Set(reviewState.seenIds);
+const sentToGroupIds = new Set(reviewState.sentIds);
+let lastSeenAt = reviewState.lastSeenAt;
+
+function saveReviewState() {
+  try {
+    localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify({
+      seenIds: [...seenLeadIds].slice(-1000),
+      sentIds: [...sentToGroupIds].slice(-1000),
+      lastSeenAt,
+    }));
+  } catch { /* ignore storage quota errors */ }
+}
+
+function isLeadUnseen(meta) {
+  if (!meta?.id) return false;
+  if (seenLeadIds.has(meta.id)) return false;
+  if (lastSeenAt && meta.created_at) {
+    const created = Date.parse(meta.created_at);
+    const seen = Date.parse(lastSeenAt);
+    if (Number.isFinite(created) && Number.isFinite(seen) && created <= seen) return false;
+  }
+  return true;
+}
+
+function isLeadSentToGroup(id) {
+  return sentToGroupIds.has(id);
+}
+
+function isLeadReady(meta, answers) {
+  const key = answers?.creditHistory || meta?.repayment?.key;
+  if (key === 'regular') return true;
+  if (String(answers?.creditHistoryLabel || meta?.repayment?.label || '').includes('ملتزم')) return true;
+  return false;
+}
+
+function markLeadSeen(id) {
+  if (!id || seenLeadIds.has(id)) return;
+  seenLeadIds.add(id);
+  saveReviewState();
+  updateVisitTrackerUI();
+}
+
+function toggleLeadSent(id, forceValue) {
+  if (!id) return false;
+  const next = typeof forceValue === 'boolean' ? forceValue : !sentToGroupIds.has(id);
+  if (next) {
+    sentToGroupIds.add(id);
+    seenLeadIds.add(id);
+  } else {
+    sentToGroupIds.delete(id);
+  }
+  saveReviewState();
+  updateVisitTrackerUI();
+  return next;
+}
+
+function updateVisitTrackerUI() {
+  const unseenInPage = leads.filter(isLeadUnseen).length;
+  const badge = $('#unseenCountBadge');
+  const tabBadge = $('#tabUnseenCount');
+  const text = $('#unseenSummaryText');
+  if (badge) badge.textContent = String(unseenInPage);
+  if (tabBadge) tabBadge.textContent = String(unseenInPage);
+  if (text) {
+    const lastText = lastSeenAt ? `آخر تعليم كمُشاهد: ${dateText(lastSeenAt)}` : 'أول زيارة على هذا الجهاز';
+    text.textContent = unseenInPage > 0
+      ? `فيه ${unseenInPage} طلب جديد لم تشاهده في هذه الصفحة · ${lastText}`
+      : `كل الطلبات الظاهرة في هذه الصفحة تمت مشاهدتها ✓ · ${lastText}`;
+  }
+  for (const btn of document.querySelectorAll('#smartViews button')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.view === activeView));
+  }
+}
+
+function applyClientViewFilter() {
+  const cards = document.querySelectorAll('#leadList [data-lead-card]');
+  let visible = 0;
+  for (const card of cards) {
+    const id = card.dataset.leadCard;
+    const meta = leads.find((l) => l.id === id);
+    const full = loadedLeadRecords.get(id);
+    let show = true;
+    if (activeView === 'unseen') show = isLeadUnseen(meta);
+    else if (activeView === 'ready') show = isLeadReady(meta, full?.answers);
+    else if (activeView === 'late') {
+      const tone = meta?.repayment?.tone;
+      show = tone === 'bad' || tone === 'warn';
+    } else if (activeView === 'not_sent') show = !isLeadSentToGroup(id);
+    else if (activeView === 'sent') show = isLeadSentToGroup(id);
+    card.hidden = !show;
+    if (show) visible++;
+  }
+  let emptyNote = $('#clientFilterEmpty');
+  if (!visible && cards.length > 0 && activeView !== 'all') {
+    if (!emptyNote) {
+      emptyNote = document.createElement('div');
+      emptyNote.id = 'clientFilterEmpty';
+      emptyNote.className = 'empty-state';
+      $('#leadList').append(emptyNote);
+    }
+    emptyNote.innerHTML = '<strong>مفيش عملاء مطابقين للعرض ده في الصفحة الحالية</strong><span>جرّب التبديل إلى "الكل" أو الانتقال للصفحة التالية.</span>';
+  } else if (emptyNote) {
+    emptyNote.remove();
+  }
+}
 
 async function api(path, options = {}) {
   const response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', headers: { 'content-type': 'application/json', ...(options.headers || {}) }, ...options });
@@ -376,7 +502,155 @@ function updateBulkBar() {
   const bar = $('#bulkBar');
   bar.hidden = selectedLeadIds.size === 0;
   $('#bulkCount').textContent = `تم تحديد ${selectedLeadIds.size} طلب`;
+  const fb = $('#bulkCopyFallback');
+  if (fb && selectedLeadIds.size === 0) { fb.hidden = true; fb.value = ''; }
 }
+
+function formatWhatsappLead(lead, meta) {
+  const a = lead?.answers || {};
+  const campaign = campaigns.find((c) => c.id === (meta?.campaign_id || meta?.campaignId || lead?.campaign_id));
+  const lines = [];
+  lines.push(`👤 الاسم: ${a.name || 'غير متاح'}`);
+  if (a.phone) lines.push(`📱 الموبايل: ${a.phone}`);
+  if (campaign?.name) lines.push(`📢 الحملة: ${campaign.name}`);
+  const credit = a.creditHistoryLabel || meta?.repayment?.label;
+  if (credit) lines.push(`💳 سجل السداد (إفادة العميل): ${credit}`);
+  const workParts = [
+    a.workTypeLabel || a.workType,
+    a.employmentSectorLabel || a.employmentSector,
+    a.workplaceTypeOther || a.workplaceTypeLabel || a.workplaceType,
+    a.jobTitleOther || a.jobTitleLabel || a.jobTitle,
+    a.workDetail,
+  ].filter(Boolean);
+  if (workParts.length) lines.push(`💼 العمل: ${workParts.join(' — ')}`);
+  if (a.workAddress) lines.push(`📍 العنوان: ${a.workAddress}`);
+  // Include any custom campaign form fields automatically.
+  const shown = new Set(['name', 'phone', 'creditHistory', 'creditHistoryLabel', 'workType', 'workTypeLabel', 'employmentSector', 'employmentSectorLabel', 'workplaceType', 'workplaceTypeLabel', 'workplaceTypeOther', 'jobTitle', 'jobTitleLabel', 'jobTitleOther', 'workDetail', 'workAddress', 'consent', 'analyticsConsent', 'consentAt', 'id', 'createdAt', 'screening']);
+  for (const row of answerRows(a)) {
+    if (!shown.has(row.key)) lines.push(`• ${row.label}: ${row.value}`);
+  }
+  const shortId = String(lead?.id || meta?.id || '').slice(0, 8);
+  if (shortId) lines.push(`🆔 رقم الطلب: ${shortId}`);
+  return lines.join('\n');
+}
+
+async function copyTextSafe(text, button, fallbackEl, doneLabel = 'تم النسخ ✓') {
+  const original = button.dataset.origLabel || button.textContent;
+  button.dataset.origLabel = original;
+  try {
+    await navigator.clipboard.writeText(text);
+    if (fallbackEl) { fallbackEl.hidden = true; fallbackEl.value = ''; }
+    button.textContent = doneLabel;
+  } catch {
+    if (fallbackEl) {
+      fallbackEl.value = text;
+      fallbackEl.hidden = false;
+      fallbackEl.focus();
+      fallbackEl.select();
+    }
+    button.textContent = 'انسخ النص المحدد';
+  }
+  setTimeout(() => { button.textContent = original; }, 2200);
+}
+
+$('#bulkCopyWaBtn').addEventListener('click', async () => {
+  const blocks = [];
+  for (const id of selectedLeadIds) {
+    const meta = leads.find((l) => l.id === id);
+    const full = loadedLeadRecords.get(id);
+    if (full) blocks.push(formatWhatsappLead(full, meta));
+  }
+  if (!blocks.length) { fail(new Error('استنى ثانية لتحميل بيانات العملاء المحددين.')); return; }
+  const text = blocks.length > 1
+    ? `📋 عدد العملاء: ${blocks.length}\n${'─'.repeat(24)}\n` + blocks.join(`\n${'─'.repeat(24)}\n`)
+    : blocks[0];
+  await copyTextSafe(text, $('#bulkCopyWaBtn'), $('#bulkCopyFallback'), `تم نسخ ${blocks.length} عميل للواتساب ✓`);
+});
+
+$('#bulkMarkSentBtn').addEventListener('click', () => {
+  for (const id of selectedLeadIds) {
+    toggleLeadSent(id, true);
+    const card = leadCardEl(id);
+    if (card) reflectCardReviewBadges(card, leads.find((l) => l.id === id));
+  }
+  applyClientViewFilter();
+});
+
+$('#bulkMarkSeenBtn').addEventListener('click', () => {
+  for (const id of selectedLeadIds) {
+    markLeadSeen(id);
+    const card = leadCardEl(id);
+    if (card) reflectCardReviewBadges(card, leads.find((l) => l.id === id));
+  }
+  applyClientViewFilter();
+});
+
+$('#bulkClearBtn').addEventListener('click', () => {
+  selectedLeadIds.clear();
+  for (const cb of document.querySelectorAll('[data-select-lead]')) cb.checked = false;
+  updateBulkBar();
+});
+
+$('#markAllSeenBtn').addEventListener('click', () => {
+  lastSeenAt = new Date().toISOString();
+  for (const l of leads) seenLeadIds.add(l.id);
+  saveReviewState();
+  for (const l of leads) {
+    const card = leadCardEl(l.id);
+    if (card) reflectCardReviewBadges(card, l);
+  }
+  updateVisitTrackerUI();
+  applyClientViewFilter();
+});
+
+$('#showUnseenOnlyBtn').addEventListener('click', () => {
+  activeView = activeView === 'unseen' ? 'all' : 'unseen';
+  updateVisitTrackerUI();
+  applyClientViewFilter();
+});
+
+$('#selectReadyPageBtn').addEventListener('click', () => {
+  let count = 0;
+  for (const l of leads) {
+    const full = loadedLeadRecords.get(l.id);
+    const card = leadCardEl(l.id);
+    if (!card || card.hidden) continue;
+    if (isLeadReady(l, full?.answers)) {
+      selectedLeadIds.add(l.id);
+      const cb = card.querySelector('[data-select-lead]');
+      if (cb) cb.checked = true;
+      count++;
+    }
+  }
+  updateBulkBar();
+  if (!count) $('#inboxMessage').textContent = 'مفيش عملاء ملتزمين بالسداد ظاهرين في الصفحة دي.';
+});
+
+document.querySelectorAll('#smartViews button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeView = btn.dataset.view || 'all';
+    if (activeView === 'ready' && $('#filterCredit').value !== 'regular') {
+      $('#filterCredit').value = 'regular';
+      updateVisitTrackerUI();
+      loadLeads(1);
+      return;
+    }
+    if (activeView === 'late' && $('#filterCredit').value !== 'late') {
+      $('#filterCredit').value = 'late';
+      updateVisitTrackerUI();
+      loadLeads(1);
+      return;
+    }
+    if (['all', 'unseen', 'not_sent', 'sent'].includes(activeView) && $('#filterCredit').value) {
+      $('#filterCredit').value = '';
+      updateVisitTrackerUI();
+      loadLeads(1);
+      return;
+    }
+    updateVisitTrackerUI();
+    applyClientViewFilter();
+  });
+});
 
 $('#bulkApplyBtn').addEventListener('click', async () => {
   clearError();
@@ -435,6 +709,7 @@ function renderLeads() {
     return;
   }
   list.innerHTML = leads.map(() => '<article class="lead-card">جارٍ تحميل بيانات العميل…</article>').join('');
+  updateVisitTrackerUI();
   const queue = Array.from(list.children, (card, i) => ({card, lead: leads[i]}));
   // Limit concurrent single-record requests and stop when the list changes.
   async function worker() {
@@ -496,7 +771,7 @@ for (const status of ['', 'new', 'pending_review', 'no_answer', 'contacted', 'qu
   button.onclick = () => { $('#filterStatus').value = status; loadLeads(); };
   $('#quickStatus').append(button);
 }
-$('#resetInbox').onclick = () => { $('#leadFilters').reset(); loadLeads(); };
+$('#resetInbox').onclick = () => { activeView = 'all'; $('#leadFilters').reset(); loadLeads(); };
 $('#refreshInbox').onclick = () => {
   if (hasNewRequests) $('#leadFilters').reset();
   refreshLeadCount();
@@ -534,6 +809,28 @@ function bindCopy(card, selector, text) {
   };
 }
 
+function reflectCardReviewBadges(card, meta) {
+  if (!card || !meta) return;
+  const unseen = isLeadUnseen(meta);
+  const sent = isLeadSentToGroup(meta.id);
+  card.classList.toggle('is-unseen', unseen);
+  card.classList.toggle('is-sent', sent);
+  const unseenBadge = card.querySelector('[data-badge-unseen]');
+  const sentBadge = card.querySelector('[data-badge-sent]');
+  const seenBtn = card.querySelector('[data-toggle-seen]');
+  const sentBtn = card.querySelector('[data-toggle-sent]');
+  if (unseenBadge) unseenBadge.hidden = !unseen;
+  if (sentBadge) sentBadge.hidden = !sent;
+  if (seenBtn) {
+    seenBtn.textContent = unseen ? 'علّم كمُشاهد' : 'تمت المشاهدة';
+    seenBtn.disabled = !unseen;
+  }
+  if (sentBtn) {
+    sentBtn.textContent = sent ? '✓ اتبعت للجروب' : 'علّم اتبعت للجروب';
+    sentBtn.setAttribute('aria-pressed', String(sent));
+  }
+}
+
 async function fillCard(card, meta) {
   const path = '/api/admin/leads/' + encodeURIComponent(meta.id);
   let result;
@@ -547,35 +844,49 @@ async function fillCard(card, meta) {
   }
   if (!card.isConnected) return;
   const lead = result.lead;
+  loadedLeadRecords.set(meta.id, lead);
   const a = lead.answers;
   const number = mobileNumber(a.phone);
   const campaign = campaigns.find(c => c.id === (meta.campaign_id || meta.campaignId));
   const rows = answerRows(a);
   const work = new Set(['workType','workDetail','workAddress','employmentSector','workplaceType','workplaceTypeOther','jobTitle','jobTitleOther']);
-  const summary = [a.workTypeLabel || a.workType, a.jobTitleOther || a.jobTitleLabel || a.workDetail, (a.creditHistoryLabel || meta.repayment?.label) && ('حسب إفادته · ' + (a.creditHistoryLabel || meta.repayment.label))].filter(Boolean);
+  const creditLabel = a.creditHistoryLabel || meta.repayment?.label || '';
+  const creditTone = meta.repayment?.tone || (creditLabel.includes('ملتزم') ? 'good' : creditLabel.includes('تأخير') ? 'bad' : 'unknown');
+  const workSummary = [a.workTypeLabel || a.workType, a.jobTitleOther || a.jobTitleLabel || a.workDetail].filter(Boolean);
   let status = lead.status || meta.status || 'new';
   const options = Object.entries(STATUS_LABELS).map(([value,label]) =>
     `<option value="${value}">${label}</option>`).join('');
   card.dataset.leadCard = meta.id;
+  card.dataset.creditTone = creditTone;
   card.innerHTML = `
     <div class="lead-head">
-      <div><h2>${escapeHtml(a.name || 'الاسم غير متاح')}</h2>
+      <div>
+        <div class="lead-flags">
+          <span class="badge badge-unseen" data-badge-unseen hidden>جديد • لم يُشاهد</span>
+          <span class="badge badge-sent" data-badge-sent hidden>✓ اتبعت للجروب</span>
+          ${creditLabel ? `<span class="badge badge-credit-${escapeHtml(creditTone)}">${escapeHtml(creditTone === 'good' ? 'مهيأ · ' : '')}${escapeHtml(creditLabel)}</span>` : ''}
+          ${result.duplicates?.isDuplicate || meta.duplicate ? '<span class="badge badge-dup">مكرر</span>' : ''}
+        </div>
+        <h2>${escapeHtml(a.name || 'الاسم غير متاح')}</h2>
         <bdi dir="ltr" class="number">${escapeHtml(a.phone)}</bdi>
         <div class="lead-time">${escapeHtml(campaign?.name || 'حملة غير محددة')} · ${escapeHtml(dateText(meta.created_at))}</div>
       </div>
-      <div><span class="review-state"></span>
-        ${result.duplicates?.isDuplicate || meta.duplicate ? '<span class="badge badge-dup">مكرر</span>' : ''}
-      </div>
+      <div><span class="review-state"></span></div>
     </div>
-    <div class="facts">${summary.map(x => `<span>${escapeHtml(x)}</span>`).join('')}</div>
+    <div class="facts">${workSummary.map(x => `<span>${escapeHtml(x)}</span>`).join('')}${a.workAddress ? `<span>📍 ${escapeHtml(a.workAddress)}</span>` : ''}</div>
     <div class="contact-actions">
-      ${number ? `<a class="primary-button link-btn" href="tel:+${number}">اتصال</a>
-        <a class="whatsapp link-btn secondary-button" href="https://wa.me/${number}" target="_blank" rel="noopener noreferrer">واتساب</a>` : ''}
+      <button type="button" class="copy-button copy-wa-primary" data-copy-lead>نسخ لجروب واتساب</button>
+      ${number ? `<a class="whatsapp link-btn secondary-button" href="https://wa.me/${number}" target="_blank" rel="noopener noreferrer">واتساب العميل</a>
+        <a class="secondary-button link-btn" href="tel:+${number}">اتصال</a>` : ''}
       ${a.phone ? '<button type="button" class="secondary-button copy-phone">نسخ الرقم</button>' : ''}
-      <button type="button" class="copy-button" data-copy-lead>نسخ بيانات العميل</button>
       <button type="button" class="secondary-button" data-open-lead aria-expanded="false">تفاصيل الطلب</button>
     </div>
-    <textarea data-copy-fallback aria-label="بيانات العميل للنسخ" rows="5" readonly hidden></textarea>
+    <div class="workflow-strip">
+      <button type="button" class="secondary-button wf-btn" data-toggle-sent aria-pressed="false">علّم اتبعت للجروب</button>
+      <button type="button" class="secondary-button wf-btn" data-toggle-seen>علّم كمُشاهد</button>
+      <label class="select-chip"><input type="checkbox" data-select-lead /> تحديد للنسخ الجماعي</label>
+    </div>
+    <textarea data-copy-fallback aria-label="بيانات العميل للنسخ" rows="6" readonly hidden></textarea>
     <div class="inline-detail lead-inline-detail" hidden>
       ${result.alsoAppliedVia?.length ? `<p class="dup-banner">قدّم أيضًا عبر ${result.alsoAppliedVia.map(x => escapeHtml(x.campaignName || x.campaignId)).join('، ')}</p>` : ''}
       ${answerSection('بيانات العمل', rows.filter(r => work.has(r.key)))}
@@ -585,14 +896,35 @@ async function fillCard(card, meta) {
     <div class="review">
       <label>حالة الطلب <select>${options}</select></label>
       <button type="button" class="primary-button" disabled>حفظ الحالة</button>
-      <label><input type="checkbox" data-select-lead /> تحديد</label>
       <span role="status"></span>
     </div>`;
+  reflectCardReviewBadges(card, meta);
   bindCopy(card, '.copy-phone', String(a.phone));
-  bindCopy(card, '[data-copy-lead]', formatCustomerAnswers(lead));
+  const waBtn = card.querySelector('[data-copy-lead]');
+  if (waBtn) {
+    const waText = formatWhatsappLead(lead, meta);
+    waBtn.onclick = async () => {
+      await copyTextSafe(waText, waBtn, card.querySelector('textarea'), 'تم النسخ للجروب ✓');
+      toggleLeadSent(meta.id, true);
+      reflectCardReviewBadges(card, meta);
+      applyClientViewFilter();
+    };
+  }
+  const seenBtn = card.querySelector('[data-toggle-seen]');
+  if (seenBtn) seenBtn.onclick = () => { markLeadSeen(meta.id); reflectCardReviewBadges(card, meta); applyClientViewFilter(); };
+  const sentBtn = card.querySelector('[data-toggle-sent]');
+  if (sentBtn) sentBtn.onclick = () => { toggleLeadSent(meta.id); reflectCardReviewBadges(card, meta); applyClientViewFilter(); };
   const toggle = card.querySelector('[data-open-lead]');
   const detail = card.querySelector('.inline-detail');
-  toggle.onclick = () => detail.hidden ? expandCard(meta.id) : closeLeadDetail();
+  toggle.onclick = () => {
+    if (detail.hidden) {
+      expandCard(meta.id);
+      markLeadSeen(meta.id);
+      reflectCardReviewBadges(card, meta);
+    } else {
+      closeLeadDetail();
+    }
+  };
   card.querySelector('[data-select-lead]').onchange = e => {
     if (e.target.checked) selectedLeadIds.add(meta.id);
     else selectedLeadIds.delete(meta.id);
@@ -620,6 +952,7 @@ async function fillCard(card, meta) {
     try {
       const {result} = await api(path, {method:'PATCH', body:JSON.stringify({status:next})});
       if (result.lead?.status !== next) throw new Error('تعذّر تأكيد تغيير الحالة.');
+      markLeadSeen(meta.id);
       if (card.isConnected && leadSummaryData?.by_status) {
         const counts = leadSummaryData.by_status;
         counts[status] = Math.max(0, (counts[status] || 0) - 1);
@@ -628,6 +961,7 @@ async function fillCard(card, meta) {
       }
       status = next;
       reflectStatus();
+      reflectCardReviewBadges(card, meta);
       message.textContent = 'تم الحفظ ✓';
       if (card.isConnected && new URLSearchParams(appliedFilters).has('status')) {
         await loadLeads(leads.length === 1 ? Math.max(1, leadPagination.page - 1) : leadPagination.page);
@@ -637,6 +971,8 @@ async function fillCard(card, meta) {
       save.disabled = false;
     } finally { select.disabled = false; }
   };
+  updateVisitTrackerUI();
+  applyClientViewFilter();
 }
 
 // ------------------------------------------------------- privacy settings ---

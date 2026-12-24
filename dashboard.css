@@ -136,3 +136,62 @@
 #bulkBar>*{max-width:100%}
 .lead-card:has(.lead-inline-detail:not([hidden])){grid-column:1/-1}
 .review label:has([data-select-lead]){display:flex;flex:none;font-size:13px}
+
+/* WhatsApp workflow, visit tracker, and smart filter tabs */
+.inbox-subtitle{margin:4px 0 0;font-size:14px}
+.inbox-head-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+.visit-tracker{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:#fff7ef;border:1px solid #f0cba8;border-inline-start:4px solid var(--orange);border-radius:10px;padding:12px 14px;margin:0 0 14px}
+.visit-tracker-info{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--ink)}
+.visit-dot{width:10px;height:10px;border-radius:999px;background:var(--orange);flex:none}
+.visit-tracker-actions{display:flex;flex-wrap:wrap;gap:8px}
+
+.filter-panel{display:grid;gap:12px;background:#faf8f3;border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
+.filter-tabs{display:flex;flex-wrap:wrap;gap:8px}
+.filter-tabs button{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid #cfcbc1;border-radius:999px;min-height:40px;padding:6px 14px;font:700 13px var(--font);color:var(--ink);cursor:pointer}
+.filter-tabs button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.tab-badge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#f26a00;color:#fff;font:700 12px Arial,sans-serif}
+.filter-tabs button[aria-pressed=true] .tab-badge{background:#fff;color:var(--ink)}
+#leadFilters.filters-main{grid-template-columns:1.5fr 1fr 1fr auto auto;gap:8px}
+
+.bulk-bar{display:grid;gap:10px;background:#fff3e6;border:1px solid #e0a672;border-radius:10px;padding:14px;margin:14px 0}
+.bulk-bar-top,.bulk-bar-status{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bulk-bar-status{border-top:1px solid #eed6be;padding-top:10px}
+#bulkCopyFallback{width:100%;min-height:110px;padding:10px;border:1px solid var(--line);border-radius:8px;font:14px var(--font)}
+
+.lead-flags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.badge-unseen{background:#fff0e0;border-color:#e86a17;color:#8c3600}
+.badge-sent{background:#e3f5ec;border-color:#2c7a57;color:#144d34}
+.badge-credit-good{background:#e7f4e8;border-color:#5a9a62;color:#1e5626}
+.badge-credit-bad,.badge-credit-warn{background:#fdeceb;border-color:#c9564e;color:#8c2419}
+.badge-credit-unknown{background:#f0eee9;border-color:#c9c5bc;color:#55534c}
+
+.lead-card.is-unseen{box-shadow:0 0 0 2px #f28a3d55,0 6px 22px #34271310;background:#fffdf9}
+.lead-card.is-sent{border-inline-start-color:#1e7a52}
+
+.copy-wa-primary{background:#1d7a4f;border:1px solid #155c3b;color:#fff}
+.copy-wa-primary:hover{background:#155c3b}
+
+.workflow-strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed #e5e0d5}
+.wf-btn{min-height:38px!important;padding:5px 12px!important;font-size:13px!important;background:#faf8f3}
+.wf-btn[aria-pressed=true]{background:#e3f5ec;border-color:#2c7a57;color:#144d34}
+.wf-btn:disabled{opacity:.7;cursor:default}
+.select-chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;margin-inline-start:auto;padding:5px 10px;border-radius:8px;background:#faf8f3;border:1px solid var(--line)}
+.select-chip input{width:17px;height:17px;margin:0}
+
+@media(max-width:850px){
+  #leadFilters.filters-main{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #filterSearch{grid-column:1/-1}
+}
+@media(max-width:650px){
+  .visit-tracker{flex-direction:column;align-items:stretch}
+  .visit-tracker-actions{display:grid;grid-template-columns:1fr 1fr}
+  .filter-tabs{gap:6px}
+  .filter-tabs button{padding:5px 11px;font-size:12px}
+  .inbox-head{flex-direction:column;align-items:stretch}
+  .inbox-head-actions{display:grid;grid-template-columns:1fr 1fr}
+  .select-chip{margin-inline-start:0;flex:1 1 100%;justify-content:center}
+  .workflow-strip{display:grid;grid-template-columns:1fr 1fr}
+  .bulk-bar-top,.bulk-bar-status{display:grid;grid-template-columns:1fr 1fr}
+  .bulk-bar-top strong{grid-column:1/-1}
+}

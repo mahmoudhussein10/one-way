@@ -133,41 +133,85 @@
       <!-- CRM -->
       <section class="hub-section" id="section-crm">
         <div class="card">
-          <div class="inbox-head"><h2>طلبات العملاء</h2><button id="refreshInbox" type="button" class="secondary-button">تحديث</button></div>
+          <div class="inbox-head">
+            <div>
+              <h2>طلبات العملاء</h2>
+              <p class="muted small inbox-subtitle">شاهد العملاء الجداد، صفّي المهيئين، وانسخ بياناتهم لجروب الواتساب بضغطة واحدة.</p>
+            </div>
+            <div class="inbox-head-actions">
+              <button id="markAllSeenBtn" type="button" class="secondary-button" title="احفظ الآن كآخر مرة شفت فيها الطلبات">علّم الحاليين كمُشاهدين</button>
+              <button id="refreshInbox" type="button" class="primary-button">تحديث</button>
+            </div>
+          </div>
+
+          <div id="visitTracker" class="visit-tracker" aria-live="polite">
+            <div class="visit-tracker-info">
+              <span class="visit-dot" aria-hidden="true"></span>
+              <span id="unseenSummaryText">جارٍ فحص الطلبات الجديدة منذ آخر زيارة…</span>
+            </div>
+            <div class="visit-tracker-actions">
+              <button id="showUnseenOnlyBtn" type="button" class="secondary-button">الجداد بس (<span id="unseenCountBadge">0</span>)</button>
+              <button id="selectReadyPageBtn" type="button" class="secondary-button">تحديد الملتزمين بالصفحة</button>
+            </div>
+          </div>
+
           <div id="leadSummary" class="summary-strip" aria-live="polite"></div>
-          <form id="leadFilters" class="form-grid">
-            <input id="filterSearch" type="search" aria-label="بحث بالاسم أو الهاتف أو رقم الطلب" placeholder="الاسم أو الموبايل أو رقم الطلب" />
-            <select id="filterCampaign" aria-label="الحملة"><option value="">كل الحملات</option></select>
-            <select id="filterStatus" aria-label="الحالة"><option value="">كل الحالات</option></select>
-            <button class="primary-button" type="submit">بحث</button>
-            <button class="secondary-button" type="button" id="resetInbox">مسح الفلاتر</button>
-            <details class="advanced-filters"><summary>بحث متقدم وتصدير</summary><div class="form-grid filters-grid">
-            <label>سجل السداد
-              <select id="filterCredit">
-                <option value="">الكل</option>
-                <option value="regular">ملتزم بالسداد</option>
-                <option value="late">عنده تأخير</option>
-                <option value="unknown">غير معروف</option>
-              </select>
-            </label>
-                <label>المسؤول<input id="filterAssignee" placeholder="معرّف المسؤول" dir="ltr" /></label>
-                <label>أقل نقاط<input id="filterScoreMin" type="number" min="0" max="100" /></label>
-            <label>مفتاح إجابة النموذج<input id="filterAnswerKey" dir="ltr" placeholder="مثال: city" /></label>
-            <label>تحتوي الإجابة على<input id="filterAnswerValue" /></label>
-            <label>من تاريخ<input id="filterFrom" type="date" /></label>
-            <label>إلى تاريخ<input id="filterTo" type="date" /></label>
-            <button id="exportCsvBtn" class="secondary-button" type="button">تصدير CSV</button>
-            <label class="check-label"><input id="exportAnswers" type="checkbox" /> تضمين بيانات الاتصال وإجابات العملاء في التصدير</label>
-            </div><p class="muted small">البحث في بيانات العملاء للمالك والمدير حتى ٥٠٠٠ طلب. حدّد الفترة أو الحملة لتضييق البحث.</p></details>
-          </form>
-          <div id="quickStatus" role="group" aria-label="تصفية سريعة بالحالة"></div>
+
+          <div class="filter-panel">
+            <div class="filter-tabs" id="smartViews" role="group" aria-label="عرض سريع للعملاء">
+              <button type="button" data-view="all" aria-pressed="true">الكل</button>
+              <button type="button" data-view="unseen" aria-pressed="false">جديد (لم يُشاهد) <span class="tab-badge" id="tabUnseenCount">0</span></button>
+              <button type="button" data-view="ready" aria-pressed="false">مهيأ (ملتزم بالسداد)</button>
+              <button type="button" data-view="late" aria-pressed="false">عنده تأخير</button>
+              <button type="button" data-view="not_sent" aria-pressed="false">لم يُرسَل للجروب</button>
+              <button type="button" data-view="sent" aria-pressed="false">تم إرساله للجروب</button>
+            </div>
+
+            <form id="leadFilters" class="form-grid filters-main">
+              <input id="filterSearch" type="search" aria-label="بحث بالاسم أو الهاتف أو رقم الطلب" placeholder="ابحث بالاسم أو الموبايل أو رقم الطلب…" />
+              <select id="filterCampaign" aria-label="الحملة"><option value="">كل الحملات</option></select>
+              <select id="filterStatus" aria-label="الحالة"><option value="">كل الحالات</option></select>
+              <button class="primary-button" type="submit">بحث</button>
+              <button class="secondary-button" type="button" id="resetInbox">مسح الفلاتر</button>
+              <details class="advanced-filters"><summary>بحث متقدم وتصدير CSV</summary><div class="form-grid filters-grid">
+              <label>سجل السداد
+                <select id="filterCredit">
+                  <option value="">الكل</option>
+                  <option value="regular">ملتزم بالسداد</option>
+                  <option value="late">عنده تأخير</option>
+                  <option value="unknown">غير معروف</option>
+                </select>
+              </label>
+                  <label>المسؤول<input id="filterAssignee" placeholder="معرّف المسؤول" dir="ltr" /></label>
+                  <label>أقل نقاط<input id="filterScoreMin" type="number" min="0" max="100" /></label>
+              <label>مفتاح إجابة النموذج<input id="filterAnswerKey" dir="ltr" placeholder="مثال: city" /></label>
+              <label>تحتوي الإجابة على<input id="filterAnswerValue" /></label>
+              <label>من تاريخ<input id="filterFrom" type="date" /></label>
+              <label>إلى تاريخ<input id="filterTo" type="date" /></label>
+              <button id="exportCsvBtn" class="secondary-button" type="button">تصدير CSV</button>
+              <label class="check-label"><input id="exportAnswers" type="checkbox" /> تضمين بيانات الاتصال وإجابات العملاء في التصدير</label>
+              </div><p class="muted small">البحث في بيانات العملاء للمالك والمدير حتى ٥٠٠٠ طلب. حدّد الفترة أو الحملة لتضييق البحث.</p></details>
+            </form>
+            <div id="quickStatus" role="group" aria-label="تصفية سريعة بالحالة"></div>
+          </div>
+
           <div class="inbox-summary" role="status"><span>النتائج <strong id="leadCount">0</strong></span><span id="leadPageInfo"></span><span id="inboxMessage"></span></div>
+
           <div class="bulk-bar" id="bulkBar" hidden>
-            <span id="bulkCount"></span>
-            <select id="bulkStatus"><option value="">تغيير الحالة إلى…</option></select>
-            <input id="bulkAssignee" placeholder="إسناد إلى (معرّف)" dir="ltr" />
-            <input id="bulkTag" placeholder="وسم" />
-            <button id="bulkApplyBtn" class="primary-button" type="button">تنفيذ الإجراء الجماعي</button>
+            <div class="bulk-bar-top">
+              <strong id="bulkCount"></strong>
+              <button id="bulkCopyWaBtn" class="copy-button" type="button">نسخ المحدد لجروب واتساب</button>
+              <button id="bulkMarkSentBtn" class="secondary-button" type="button">تعليم كمُرسَل للجروب</button>
+              <button id="bulkMarkSeenBtn" class="secondary-button" type="button">تعليم كمُشاهد</button>
+              <button id="bulkClearBtn" class="secondary-button" type="button">إلغاء التحديد</button>
+            </div>
+            <div class="bulk-bar-status">
+              <select id="bulkStatus"><option value="">تغيير الحالة إلى…</option></select>
+              <input id="bulkAssignee" placeholder="إسناد إلى (معرّف)" dir="ltr" />
+              <input id="bulkTag" placeholder="وسم" />
+              <button id="bulkApplyBtn" class="primary-button" type="button">تنفيذ تغيير الحالة</button>
+            </div>
+            <textarea id="bulkCopyFallback" aria-label="بيانات العملاء المحددين للنسخ" rows="6" readonly hidden></textarea>
           </div>
           <div id="leadList" class="lead-list" aria-live="polite"></div>
           <div class="pager">
