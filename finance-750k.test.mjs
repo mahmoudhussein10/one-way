@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { loadTemplate, renderCampaignPage } from './lib/render.js';
 import { normalizeCampaignSubmission } from './lib/form-submission.js';
+import { repaymentMarker } from './lib/crm.js';
 
 const campaign = JSON.parse(await readFile(new URL('./campaigns/finance-750k.json', import.meta.url), 'utf8'));
 const { landingPage: page, formSchema } = campaign;
@@ -22,7 +23,11 @@ test('750k offer has one application and no unrelated template terms', async () 
 
 test('750k application requires consent and the relevant branch only', () => {
   assert.equal(formSchema.fields.find(f => f.key === 'homeAddress').label, 'عنوان السكن (المحافظة والمنطقة فقط)');
-  const data = { name: 'اختبار محلي', phone: '01000000000', homeAddress: 'القاهرة، مدينة نصر', consent: true, workType: 'صاحب عمل', workDetail: 'تجارة', jobTitle: 'مدير', loanAbove500k: 'مش متأكد' };
+  const data = { name: 'اختبار محلي', phone: '01000000000', homeAddress: 'القاهرة، مدينة نصر', consent: true, workType: 'صاحب عمل', workDetail: 'تجارة', jobTitle: 'مدير', loanAbove500k: 'مش متأكد', creditHistory: 'ملتزم بالسداد' };
+  for (const creditHistory of ['', undefined, 'invalid']) assert.ok(normalize({...data, creditHistory}).error);
+  const choices = formSchema.fields.find(f => f.key === 'creditHistory').options;
+  assert.deepEqual(choices.map(creditHistory => repaymentMarker(normalize({...data, creditHistory}).value.creditHistory).key),
+    ['regular', 'sometimes_late', 'currently_late', 'unknown']);
   assert.ok(normalize({...data, homeAddress: '   '}).error);
   assert.equal(normalize(data).value.homeAddress, data.homeAddress);
   assert.equal(normalize(data).value.jobTitle, undefined);
