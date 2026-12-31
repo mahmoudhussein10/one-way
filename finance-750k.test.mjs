@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { loadTemplate, renderCampaignPage } from './lib/render.js';
+import { normalizeCampaignSubmission } from './lib/form-submission.js';
+
+const campaign = JSON.parse(await readFile(new URL('./campaigns/finance-750k.json', import.meta.url), 'utf8'));
+const { landingPage: page, formSchema } = campaign;
+const normalize = data => normalizeCampaignSubmission(data, formSchema);
+
+test('750k offer has one application and no unrelated template terms', async () => {
+  const html = renderCampaignPage({ campaign, page, formSchema }, await loadTemplate());
+  assert.equal(html.match(/id="wizard"/g)?.length, 1);
+  assert.match(html, /750,000 جنيه/);
+  assert.match(html, /27,500 جنيه/);
+  assert.match(html, /أكبر من 500,000/);
+  assert.doesNotMatch(html, /1,500,000|حتى 3 سنوات/);
+  assert.match(html, /data-attribution-only/);
+  assert.match(html, /data-campaign-slug="finance-750k"/);
+  assert.ok(html.indexOf('id="wizard"') < html.indexOf('id="faq"'));
+});
+
+test('750k application requires consent and the relevant branch only', () => {
+  const data = { name: 'اختبار محلي', phone: '01000000000', consent: true, workType: 'صاحب عمل', workDetail: 'تجارة', jobTitle: 'مدير', loanAbove500k: 'مش متأكد' };
+  assert.equal(normalize(data).value.jobTitle, undefined);
+  assert.ok(normalize({...data, workDetail: ''}).error);
+  assert.ok(normalize({...data, loanAbove500k: ''}).error);
+  assert.ok(normalize({...data, consent: false}).error);
+  const senior = {...data, workType: 'بشغل وظيفة عليا', loanAbove500k: '500 ألف جنيه أو أقل'};
+  assert.equal(normalize(senior).value.workDetail, undefined);
+  assert.equal(normalize(senior).value.loanAbove500k, senior.loanAbove500k);
+  assert.ok(normalize({...senior, jobTitle: ''}).error);
+});

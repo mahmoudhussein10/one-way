@@ -53,10 +53,10 @@
       const response=await fetch('/api/leads',{method:'POST',headers:{'content-type':'application/json','idempotency-key':key},body:JSON.stringify({...values,website:area.querySelector('[name="website"]').value,campaignSlug:wizard.dataset.campaignSlug,attribution:window.metaTracking?.getAttribution?.() || {}})});
       const result=await response.json();if(!response.ok || !result.id)throw Error(result.error || 'تعذر حفظ الطلب. حاول مرة أخرى.');
       try {sessionStorage.removeItem(storageKey);}catch{}
-      window.metaTracking?.trackLead();
+      try { if (!result.duplicate) window.metaTracking?.trackLead?.(); } catch { /* A saved request stays successful. */ }
       area.innerHTML=`<div class="confirmation-card" tabindex="-1"><h3>${esc(wizard.dataset.thankYou || 'تم تسجيل طلبك')}</h3><p>رقم الطلب: <strong dir="ltr">${esc(result.id)}</strong></p></div>`;
       area.querySelector('.confirmation-card').focus();
     } catch(e){error.textContent=e.message;busy=false;button.disabled=false;}
   });
-  document.querySelectorAll('[data-start]').forEach(b=>b.addEventListener('click',()=>{wizard.scrollIntoView({behavior:'smooth'});area.querySelector('input:not([disabled])')?.focus({preventScroll:true});}));
+  document.querySelectorAll('[data-start]').forEach(b=>b.addEventListener('click',()=>{wizard.scrollIntoView({behavior:'smooth'});area.querySelector('select:not([disabled]),input:not([disabled])')?.focus({preventScroll:true});}));
 })();

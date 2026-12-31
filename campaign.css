@@ -2,3 +2,33 @@
 .field[hidden] { display: none; }
 .field select, .field textarea { display: block; width: 100%; min-height: 48px; border: 1px solid #bbb; border-radius: 12px; padding: 12px; font: inherit; background: #fff; color: #202020; }
 .field input:focus-visible, .field select:focus-visible, .field textarea:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.finance-offer .hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:5vw;align-items:center;padding:48px 7vw 60px;min-height:0}
+.finance-offer .hero-copy,.finance-offer .form-card{min-width:0;width:100%;max-width:590px}
+.finance-offer .form-card{scroll-margin-top:24px;padding:28px;background:white;text-align:right}
+.finance-offer .hero h1{font-size:clamp(42px,4.8vw,76px);line-height:1.32;margin:14px 0}
+.finance-offer .hero-text{font-size:18px;margin:12px 0;color:#37392f}
+.finance-offer .offer-row{display:block;background:#fff0df;border-inline-start:4px solid var(--orange);border-radius:10px;padding:14px 18px;margin:20px 0;color:#813606;font-size:19px;font-weight:800}
+.finance-offer .offer-row p{margin:0}
+.finance-offer .field-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+.finance-offer .field,.finance-offer .field select{min-width:0}
+.finance-offer .field :is(select,input:not([type=checkbox])){width:100%;font-size:16px;height:50px;padding:6px 12px}
+.finance-offer .field label{font-size:15px;line-height:1.6}
+.finance-offer .wizard-top{margin-bottom:14px;padding-bottom:12px}
+.finance-offer .button.primary{background:#ae4605;color:white;min-height:52px}
+.finance-offer #submitBtn{width:100%}
+.finance-offer .form-actions{margin:0;padding:0;display:block}
+.finance-offer .step-content{min-height:0}
+.finance-offer .card-foot{line-height:1.6}
+@media(max-width:850px){
+ .finance-offer .hero{grid-template-columns:minmax(0,1fr);padding:24px 4vw;justify-items:center;gap:24px}
+ .finance-offer .hero-copy{text-align:right}
+ .finance-offer .hero h1{font-size:clamp(34px,9.6vw,50px)}
+ .finance-offer .hero-text,.finance-offer .offer-row{font-size:16px}
+ .finance-offer .hero-cta{width:100%;min-width:0}
+ .finance-offer .form-card{padding:18px}
+}
+.finance-offer .hero-copy{order:0}
+.finance-offer .form-card{order:1}
+.finance-offer .hero-copy .eyebrow{margin:0}
+.finance-offer .form-card .field .consent{font-weight:600}
+.finance-offer .form-card .field input[name="phone"]{direction:ltr;text-align:right}

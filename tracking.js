@@ -42,6 +42,10 @@
     return params;
   }
   const attribution = captureAttribution();
+  if (typeof document !== 'undefined' && document.currentScript?.hasAttribute('data-attribution-only')) {
+    window.metaTracking = Object.freeze({getAttribution: () => ({...attribution})});
+    return;
+  }
 
   try {
     const savedConsent = localStorage.getItem(consentKey);

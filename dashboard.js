@@ -722,7 +722,7 @@ function renderLeads() {
   for (let i = 0; i < 4; i++) worker();
 }
 
-const answerLabels = {name:'الاسم',phone:'رقم الموبايل',workType:'طبيعة العمل',workDetail:'تفاصيل العمل',workAddress:'عنوان العمل',creditHistory:'سجل السداد حسب إفادة العميل',employmentSector:'قطاع العمل',workplaceType:'نوع جهة العمل',workplaceTypeOther:'نوع جهة العمل الآخر',jobTitle:'المسمى الوظيفي',jobTitleOther:'المسمى الوظيفي الآخر',carOwner:'هل العربية باسمك؟',carModelYear:'موديل العربية',carMakeModel:'نوع العربية وفئتها',carStatus:'حالة العربية (خالصة/حظر بيع)',requestedAmount:'التمويل المطلوب',city:'المحافظة',consent:'الموافقة على استخدام البيانات',analyticsConsent:'الموافقة على القياس الإعلاني'};
+const answerLabels = {loanAbove500k:'قرض ظاهر في iScore بأكثر من 500 ألف جنيه',name:'الاسم',phone:'رقم الموبايل',workType:'طبيعة العمل',workDetail:'تفاصيل العمل',workAddress:'عنوان العمل',creditHistory:'سجل السداد حسب إفادة العميل',employmentSector:'قطاع العمل',workplaceType:'نوع جهة العمل',workplaceTypeOther:'نوع جهة العمل الآخر',jobTitle:'المسمى الوظيفي',jobTitleOther:'المسمى الوظيفي الآخر',carOwner:'هل العربية باسمك؟',carModelYear:'موديل العربية',carMakeModel:'نوع العربية وفئتها',carStatus:'حالة العربية (خالصة/حظر بيع)',requestedAmount:'التمويل المطلوب',city:'المحافظة',consent:'الموافقة على استخدام البيانات',analyticsConsent:'الموافقة على القياس الإعلاني'};
 const answerPreferred = {workType:'workTypeLabel',creditHistory:'creditHistoryLabel',employmentSector:'employmentSectorLabel',workplaceType:'workplaceTypeLabel',jobTitle:'jobTitleLabel'};
 const answerExcluded = new Set(['id','createdAt','screening','consentAt',...Object.values(answerPreferred)]);
 function answerRows(answers) {
@@ -852,7 +852,8 @@ async function fillCard(card, meta) {
   const work = new Set(['workType','workDetail','workAddress','employmentSector','workplaceType','workplaceTypeOther','jobTitle','jobTitleOther']);
   const creditLabel = a.creditHistoryLabel || meta.repayment?.label || '';
   const creditTone = meta.repayment?.tone || (creditLabel.includes('ملتزم') ? 'good' : creditLabel.includes('تأخير') ? 'bad' : 'unknown');
-  const workSummary = [a.workTypeLabel || a.workType, a.jobTitleOther || a.jobTitleLabel || a.workDetail].filter(Boolean);
+  const workSummary = [a.workTypeLabel || a.workType, a.jobTitleOther || a.jobTitleLabel || a.jobTitle || a.workDetail,
+    a.loanAbove500k && ('قرض iScore فوق 500 ألف · ' + a.loanAbove500k)].filter(Boolean);
   let status = lead.status || meta.status || 'new';
   const options = Object.entries(STATUS_LABELS).map(([value,label]) =>
     `<option value="${value}">${label}</option>`).join('');
