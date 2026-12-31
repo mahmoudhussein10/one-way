@@ -16,7 +16,7 @@ test('750k offer has one application and no unrelated template terms', async () 
   assert.match(html, /أكبر من 500,000/);
   assert.doesNotMatch(html, /1,500,000|حتى 3 سنوات/);
   assert.match(html, /data-attribution-only/);
-  assert.match(html, /data-campaign-slug="finance-750k"/);
+  assert.match(html, /data-campaign-slug="finance-750k-plus"/);
   assert.ok(html.indexOf('id="wizard"') < html.indexOf('id="faq"'));
 });
 
