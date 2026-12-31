@@ -45,7 +45,7 @@ function loadReviewState() {
 const reviewState = loadReviewState();
 const seenLeadIds = new Set(reviewState.seenIds);
 const sentToGroupIds = new Set(reviewState.sentIds);
-let lastSeenAt = reviewState.lastSeenAt;
+const lastSeenAt = reviewState.lastSeenAt;
 
 function saveReviewState() {
   try {
@@ -73,10 +73,7 @@ function isLeadSentToGroup(id) {
 }
 
 function isLeadReady(meta, answers) {
-  const key = answers?.creditHistory || meta?.repayment?.key;
-  if (key === 'regular') return true;
-  if (String(answers?.creditHistoryLabel || meta?.repayment?.label || '').includes('ملتزم')) return true;
-  return false;
+  return (answers?.creditHistory || meta?.repayment?.key) === 'regular';
 }
 
 function markLeadSeen(id) {
@@ -102,20 +99,24 @@ function toggleLeadSent(id, forceValue) {
 
 function updateVisitTrackerUI() {
   const unseenInPage = leads.filter(isLeadUnseen).length;
-  const badge = $('#unseenCountBadge');
-  const tabBadge = $('#tabUnseenCount');
-  const text = $('#unseenSummaryText');
-  if (badge) badge.textContent = String(unseenInPage);
-  if (tabBadge) tabBadge.textContent = String(unseenInPage);
-  if (text) {
-    const lastText = lastSeenAt ? `آخر تعليم كمُشاهد: ${dateText(lastSeenAt)}` : 'أول زيارة على هذا الجهاز';
-    text.textContent = unseenInPage > 0
-      ? `فيه ${unseenInPage} طلب جديد لم تشاهده في هذه الصفحة · ${lastText}`
-      : `كل الطلبات الظاهرة في هذه الصفحة تمت مشاهدتها ✓ · ${lastText}`;
+  $('#unseenCountBadge').textContent = String(unseenInPage);
+  $('#unseenSummaryText').textContent = 'علامات القراءة والإرسال محفوظة في المتصفح ده فقط.';
+  $('#showUnseenOnlyBtn').setAttribute('aria-pressed', String(activeView === 'unseen'));
+  $('#localView').value = activeView;
+  const filtered = Boolean(appliedFilters) || activeView !== 'all';
+  $('#resetInbox').hidden = !filtered;
+  $('#resultCaption').hidden = activeView === 'all' && Boolean(leadSummaryData);
+  const params = new URLSearchParams(appliedFilters);
+  const labels = [];
+  for (const [key, id] of [['campaign','filterCampaign'],['status','filterStatus'],['credit','filterCredit']]) {
+    if (params.has(key)) labels.push(Array.from($('#'+id).options).find(o => o.value === params.get(key))?.textContent);
   }
-  for (const btn of document.querySelectorAll('#smartViews button')) {
-    btn.setAttribute('aria-pressed', String(btn.dataset.view === activeView));
-  }
+  if (activeView !== 'all') labels.push($('#localView').selectedOptions[0].textContent + ' (الصفحة الحالية)');
+  if (['from','to','score_min','assignee','answer_key'].some(k=>params.has(k))) labels.push('بحث متقدم');
+  $('#activeFilters').hidden = !labels.length;
+  $('#activeFilters').textContent = labels.join(' · ');
+  $('#exportCsvBtn').disabled = activeView !== 'all';
+  $('#exportCsvBtn').textContent = activeView === 'all' ? 'تصدير CSV' : 'اختار كل الطلبات في عرض الصفحة للتصدير';
 }
 
 function applyClientViewFilter() {
@@ -124,27 +125,28 @@ function applyClientViewFilter() {
   for (const card of cards) {
     const id = card.dataset.leadCard;
     const meta = leads.find((l) => l.id === id);
-    const full = loadedLeadRecords.get(id);
     let show = true;
-    if (activeView === 'unseen') show = isLeadUnseen(meta);
-    else if (activeView === 'ready') show = isLeadReady(meta, full?.answers);
-    else if (activeView === 'late') {
-      const tone = meta?.repayment?.tone;
-      show = tone === 'bad' || tone === 'warn';
-    } else if (activeView === 'not_sent') show = !isLeadSentToGroup(id);
+    if (activeView === 'unseen') show = isLeadUnseen(meta) || card.querySelector('.inline-detail')?.hidden === false;
+    else if (activeView === 'not_sent') show = !isLeadSentToGroup(id);
     else if (activeView === 'sent') show = isLeadSentToGroup(id);
+    if (!show && selectedLeadIds.delete(id)) {
+      card.querySelector('[data-select-lead]').checked = false;
+      updateBulkBar();
+    }
     card.hidden = !show;
     if (show) visible++;
   }
+  $('#leadCount').textContent = String(visible);
+  if (activeView === 'all' && !leadSummaryData) $('#leadCount').textContent = String(leadPagination.total);
   let emptyNote = $('#clientFilterEmpty');
-  if (!visible && cards.length > 0 && activeView !== 'all') {
+  if (!visible && cards.length === leads.length && cards.length > 0 && activeView !== 'all') {
     if (!emptyNote) {
       emptyNote = document.createElement('div');
       emptyNote.id = 'clientFilterEmpty';
       emptyNote.className = 'empty-state';
       $('#leadList').append(emptyNote);
     }
-    emptyNote.innerHTML = '<strong>مفيش عملاء مطابقين للعرض ده في الصفحة الحالية</strong><span>جرّب التبديل إلى "الكل" أو الانتقال للصفحة التالية.</span>';
+    emptyNote.innerHTML = '<strong>مفيش عملاء مطابقين للعرض ده في الصفحة الحالية</strong><span>جرّب مسح الفلاتر أو الانتقال للصفحة التالية.</span>';
   } else if (emptyNote) {
     emptyNote.remove();
   }
@@ -156,11 +158,15 @@ async function api(path, options = {}) {
   const text = await response.text();
   let result = null;
   try { result = text ? JSON.parse(text) : null; } catch { result = null; }
-  if (!response.ok) throw new Error(result?.error || 'تعذر تنفيذ الطلب.');
+  if (!response.ok) throw Object.assign(new Error(result?.error || 'تعذر تنفيذ الطلب.'), {status: response.status});
   return { response, result };
 }
 
 function showLogin(message) {
+  loadedLeadRecords.clear();
+  selectedLeadIds.clear();
+  updateBulkBar();
+  activeView = 'all';
   clearTimeout(searchTimer);
   $('#leadSummary').replaceChildren();
   $('#bulkAssignee').value = $('#bulkTag').value = $('#bulkStatus').value = '';
@@ -169,6 +175,7 @@ function showLogin(message) {
   $('#refreshInbox').textContent = 'تحديث';
   $('#leadList').replaceChildren();
   $('#leadFilters').reset();
+  for (const el of document.querySelectorAll('#section-crm details')) el.open = false;
   $('#exportAnswers').checked = false;
   leads = [];
   dashboard.hidden = true; loginCard.hidden = false;
@@ -181,9 +188,17 @@ function clearError() { dashboardError.textContent = ''; }
 
 // ------------------------------------------------------------------ nav ---
 document.querySelectorAll('.hub-nav button').forEach((btn) => btn.addEventListener('click', () => {
-  document.querySelectorAll('.hub-nav button').forEach((b) => b.classList.remove('active'));
-  btn.classList.add('active');
-  document.querySelectorAll('.hub-section').forEach((s) => { s.hidden = s.id !== `section-${btn.dataset.section}`; });
+  const section = btn.dataset.section === 'links' ? 'campaigns' : btn.dataset.section;
+  const builder = ['campaigns','page','form'].includes(section);
+  $('.builder-nav').hidden = !builder;
+  for (const item of document.querySelectorAll('.hub-nav button')) {
+    const selected = item.dataset.section === section ||
+      (builder && item.dataset.section === 'campaigns') ||
+      (section === 'campaigns' && item.dataset.section === 'links');
+    item.classList.toggle('active', selected);
+    item.setAttribute('aria-pressed', String(selected));
+  }
+  document.querySelectorAll('.hub-section').forEach(s => { s.hidden = s.id !== 'section-' + section; });
   clearError();
   if (btn.dataset.section === 'crm') loadLeads(1);
   if (btn.dataset.section === 'settings') loadPrivacy();
@@ -217,15 +232,18 @@ function renderCampaigns() {
   if (!campaigns.length) { list.innerHTML = '<div class="empty-state"><strong>لسه مفيش حملات</strong><span>أنشئ أول حملة من النموذج أعلاه.</span></div>'; return; }
   list.innerHTML = campaigns.map((c) => `<article class="campaign-card">
     <div class="lead-head"><div><h2>${escapeHtml(c.name)}</h2><div class="lead-time">/c/${escapeHtml(c.slug)} — ${escapeHtml(c.platform || 'meta')} — ${escapeHtml(dateText(c.created_at || c.createdAt))}</div></div>
-    <span class="badge status-${escapeHtml(c.status)}">${escapeHtml(c.status)}</span></div>
+    <span class="badge status-${escapeHtml(c.status)}">${escapeHtml(({published:'منشورة',draft:'مسودة',paused:'متوقفة',archived:'مؤرشفة'})[c.status] || c.status)}</span></div>
     ${c.status === 'published' ? `<label class="campaign-public-url">رابط الإعلان<input type="url" readonly dir="ltr" aria-label="رابط إعلان ${escapeHtml(c.name)}" value="${escapeHtml(new URL('/c/' + c.slug, window.location.origin).href)}" /></label>` : '<p class="muted small">احفظ وانشر نسخة الصفحة، ثم انشر الحملة لتفعيل رابط الإعلان.</p>'}
     <div class="row-actions">
       <button type="button" class="secondary-button" data-act="select" data-id="${escapeHtml(c.id)}">تعديل الصفحة والنموذج</button>
-      <button type="button" class="secondary-button" data-act="duplicate" data-id="${escapeHtml(c.id)}">نسخ</button>
       ${c.status === 'published' ? `<button type="button" class="primary-button" data-act="copy-link" data-id="${escapeHtml(c.id)}">نسخ رابط الإعلان</button>` : ''}
+      <details class="campaign-tools"><summary>إدارة الحملة</summary>
+      <button type="button" class="secondary-button" data-act="duplicate" data-id="${escapeHtml(c.id)}">تكرار الحملة</button>
+
       ${c.status !== 'published' ? `<button type="button" class="secondary-button" data-act="publish" data-id="${escapeHtml(c.id)}">نشر</button>` : ''}
       ${c.status === 'published' ? `<button type="button" class="secondary-button" data-act="pause" data-id="${escapeHtml(c.id)}">إيقاف مؤقت</button>` : ''}
       ${c.status !== 'archived' ? `<button type="button" class="secondary-button" data-act="archive" data-id="${escapeHtml(c.id)}">أرشفة</button>` : ''}
+      </details>
       <a class="secondary-button link-btn" href="/c/${escapeHtml(c.slug)}" target="_blank" rel="noopener">معاينة عامة</a>
     </div>
   </article>`).join('');
@@ -476,6 +494,7 @@ async function loadLeads(page = 1) {
     // Tolerate the legacy local-server shape ({leads: decrypted}) as well.
     leads = (result.leads || []).map((l) => ({ ...l, created_at: l.created_at || l.createdAt }));
     leadPagination = result.pagination || { page: 1, per_page: 20, total: leads.length, total_pages: 1, has_next: false, has_prev: false };
+    loadedLeadRecords.clear();
     leadSummaryData = result.summary;
     renderSummary();
     renderLeads();
@@ -490,16 +509,23 @@ function renderSummary() {
   const s = leadSummaryData;
   const newCount = s.by_status?.new || 0;
   box.innerHTML = `
-    <div class="summary-item"><strong>${escapeHtml(s.total)}</strong><span>إجمالي النتائج</span></div>
-    <div class="summary-item"><strong>${escapeHtml(s.today)}</strong><span>طلبات النهاردة</span></div>
-    <div class="summary-item"><strong>${escapeHtml(newCount)}</strong><span>حالة جديد</span></div>
-    <div class="summary-item tone-good"><strong>${escapeHtml(s.regular)}</strong><span>● ملتزم بالسداد</span></div>
-    <div class="summary-item tone-bad"><strong>${escapeHtml(s.late)}</strong><span>● عنده تأخير</span></div>
-    <div class="summary-item tone-unknown"><strong>${escapeHtml(s.unknown)}</strong><span>● سجل السداد غير معروف</span></div>`;
+    <div class="summary-item"><span>${appliedFilters ? 'نتائج البحث' : 'إجمالي الطلبات'}</span><strong>${escapeHtml(s.total)}</strong></div>
+    <div class="summary-item"><span>طلبات اليوم</span><strong>${escapeHtml(s.today)}</strong></div>
+    <div class="summary-item"><span>الحالة «جديد»</span><strong>${escapeHtml(newCount)}</strong></div>
+    <details class="repayment-info"><summary>سجل السداد</summary>
+      <p>حسب إجابات العملاء في النتائج الحالية</p>
+      <span>ملتزم بالسداد <b>${escapeHtml(s.regular)}</b></span>
+      <span>عنده تأخير <b>${escapeHtml(s.late)}</b></span>
+      <span>غير معروف <b>${escapeHtml(s.unknown)}</b></span>
+    </details>`;
 }
 
 function updateBulkBar() {
   const bar = $('#bulkBar');
+  if (!selectedLeadIds.size) {
+    bar.querySelector('details').open = false;
+    $('#bulkStatus').value = $('#bulkAssignee').value = $('#bulkTag').value = '';
+  }
   bar.hidden = selectedLeadIds.size === 0;
   $('#bulkCount').textContent = `تم تحديد ${selectedLeadIds.size} طلب`;
   const fb = $('#bulkCopyFallback');
@@ -592,8 +618,10 @@ $('#bulkClearBtn').addEventListener('click', () => {
 });
 
 $('#markAllSeenBtn').addEventListener('click', () => {
-  lastSeenAt = new Date().toISOString();
-  for (const l of leads) seenLeadIds.add(l.id);
+  for (const l of leads) {
+    const card = leadCardEl(l.id);
+    if (card && !card.hidden) seenLeadIds.add(l.id);
+  }
   saveReviewState();
   for (const l of leads) {
     const card = leadCardEl(l.id);
@@ -626,31 +654,11 @@ $('#selectReadyPageBtn').addEventListener('click', () => {
   if (!count) $('#inboxMessage').textContent = 'مفيش عملاء ملتزمين بالسداد ظاهرين في الصفحة دي.';
 });
 
-document.querySelectorAll('#smartViews button').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    activeView = btn.dataset.view || 'all';
-    if (activeView === 'ready' && $('#filterCredit').value !== 'regular') {
-      $('#filterCredit').value = 'regular';
-      updateVisitTrackerUI();
-      loadLeads(1);
-      return;
-    }
-    if (activeView === 'late' && $('#filterCredit').value !== 'late') {
-      $('#filterCredit').value = 'late';
-      updateVisitTrackerUI();
-      loadLeads(1);
-      return;
-    }
-    if (['all', 'unseen', 'not_sent', 'sent'].includes(activeView) && $('#filterCredit').value) {
-      $('#filterCredit').value = '';
-      updateVisitTrackerUI();
-      loadLeads(1);
-      return;
-    }
-    updateVisitTrackerUI();
-    applyClientViewFilter();
-  });
-});
+$('#localView').onchange = event => {
+  activeView = event.target.value;
+  updateVisitTrackerUI();
+  applyClientViewFilter();
+};
 
 $('#bulkApplyBtn').addEventListener('click', async () => {
   clearError();
@@ -692,34 +700,38 @@ function expandCard(id) {
 }
 
 function renderLeads() {
-  $('#leadCount').textContent = String(leadPagination.total ?? leads.length);
+  $('#leadCount').textContent = '0';
   $('#leadPageInfo').textContent = leadPagination.total_pages > 1 ? `صفحة ${leadPagination.page} من ${leadPagination.total_pages}` : '';
   $('#pageLabel').textContent = leadPagination.total_pages ? `${leadPagination.page} / ${leadPagination.total_pages}` : '';
   $('#prevPageBtn').disabled = !leadPagination.has_prev;
   $('#nextPageBtn').disabled = !leadPagination.has_next;
   const list = $('#leadList');
   $('.pager').hidden = !leadPagination.has_next && !leadPagination.has_prev;
-  const status = new URLSearchParams(appliedFilters).get('status') || '';
-  for (const button of $('#quickStatus').children) {
-    button.setAttribute('aria-pressed', String(button.value === status));
-  }
+  updateVisitTrackerUI();
+  $('#selectReadyPageBtn').disabled = true;
+  $('#markAllSeenBtn').disabled = true;
   if (!leads.length) {
     list.replaceChildren($('#emptyTemplate').content.cloneNode(true));
-    if (appliedFilters) $('.empty-state').textContent = 'مفيش طلبات مطابقة. جرّب مسح الفلاتر.';
+    if (appliedFilters) list.querySelector('.empty-state').textContent = 'مفيش طلبات مطابقة. جرّب مسح الفلاتر.';
     return;
   }
   list.innerHTML = leads.map(() => '<article class="lead-card">جارٍ تحميل بيانات العميل…</article>').join('');
-  updateVisitTrackerUI();
   const queue = Array.from(list.children, (card, i) => ({card, lead: leads[i]}));
   // Limit concurrent single-record requests and stop when the list changes.
   async function worker() {
     while (queue.length) {
       const {card, lead} = queue.shift();
-      if (!card.isConnected) break;
+      if (!card.isConnected || version !== listVersion) break;
       await fillCard(card, lead);
     }
   }
-  for (let i = 0; i < 4; i++) worker();
+  const version = listVersion;
+  Promise.all(Array.from({length: 4}, worker)).then(() => {
+    if (version !== listVersion) return;
+    $('#selectReadyPageBtn').disabled = false;
+    $('#markAllSeenBtn').disabled = false;
+    applyClientViewFilter();
+  }).catch(fail);
 }
 
 const answerLabels = {homeAddress:'عنوان السكن',loanAbove500k:'قرض ظاهر في iScore بأكثر من 500 ألف جنيه',name:'الاسم',phone:'رقم الموبايل',workType:'طبيعة العمل',workDetail:'تفاصيل العمل',workAddress:'عنوان العمل',creditHistory:'سجل السداد حسب إفادة العميل',employmentSector:'قطاع العمل',workplaceType:'نوع جهة العمل',workplaceTypeOther:'نوع جهة العمل الآخر',jobTitle:'المسمى الوظيفي',jobTitleOther:'المسمى الوظيفي الآخر',carOwner:'هل العربية باسمك؟',carModelYear:'موديل العربية',carMakeModel:'نوع العربية وفئتها',carStatus:'حالة العربية (خالصة/حظر بيع)',requestedAmount:'التمويل المطلوب',city:'المحافظة',consent:'الموافقة على استخدام البيانات',analyticsConsent:'الموافقة على القياس الإعلاني'};
@@ -744,7 +756,7 @@ function answerSection(title, rows) {
   return `<section class="answer-section"><h3>${escapeHtml(title)}</h3><div class="answer-grid">${rows.map((row) => `<div class="answer-item"><span>${escapeHtml(row.label)}</span><strong ${row.key === 'phone' ? 'dir="ltr"' : ''}>${escapeHtml(row.value)}</strong></div>`).join('')}</div></section>`;
 }
 
-$('#leadFilters').addEventListener('submit', (e) => { e.preventDefault(); selectedLeadIds.clear(); loadLeads(1); });
+$('#leadFilters').addEventListener('submit', (e) => { e.preventDefault(); $('#leadFilters details').open = false; selectedLeadIds.clear(); loadLeads(1); });
 $('#prevPageBtn').addEventListener('click', () => { if (leadPagination.has_prev) loadLeads(leadPagination.page - 1); });
 $('#nextPageBtn').addEventListener('click', () => { if (leadPagination.has_next) loadLeads(leadPagination.page + 1); });
 $('#exportCsvBtn').addEventListener('click', async () => {
@@ -763,17 +775,9 @@ $('#exportCsvBtn').addEventListener('click', async () => {
     URL.revokeObjectURL(url);
   } catch (error) { fail(error); }
 });
-for (const status of ['', 'new', 'pending_review', 'no_answer', 'contacted', 'qualified', 'not_qualified']) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.value = status;
-  button.textContent = STATUS_LABELS[status] || 'كل الحالات';
-  button.onclick = () => { $('#filterStatus').value = status; loadLeads(); };
-  $('#quickStatus').append(button);
-}
-$('#resetInbox').onclick = () => { activeView = 'all'; $('#leadFilters').reset(); loadLeads(); };
+$('#resetInbox').onclick = () => { activeView = 'all'; $('#leadFilters').reset(); $('#leadFilters details').open = false; loadLeads(); };
 $('#refreshInbox').onclick = () => {
-  if (hasNewRequests) $('#leadFilters').reset();
+  if (hasNewRequests) { activeView = 'all'; $('#leadFilters').reset(); }
   refreshLeadCount();
   loadLeads();
 };
@@ -822,11 +826,12 @@ function reflectCardReviewBadges(card, meta) {
   if (unseenBadge) unseenBadge.hidden = !unseen;
   if (sentBadge) sentBadge.hidden = !sent;
   if (seenBtn) {
+    seenBtn.hidden = !unseen;
     seenBtn.textContent = unseen ? 'علّم كمُشاهد' : 'تمت المشاهدة';
     seenBtn.disabled = !unseen;
   }
   if (sentBtn) {
-    sentBtn.textContent = sent ? '✓ اتبعت للجروب' : 'علّم اتبعت للجروب';
+    sentBtn.textContent = sent ? 'إلغاء علامة الإرسال' : 'تأكيد الإرسال للجروب';
     sentBtn.setAttribute('aria-pressed', String(sent));
   }
 }
@@ -837,9 +842,14 @@ async function fillCard(card, meta) {
   try {
     ({result} = await api(path));
     if (!result?.lead?.answers) throw new Error();
-  } catch {
-    card.innerHTML = 'تعذّر عرض بيانات الطلب. <button type="button" class="secondary-button">إعادة المحاولة</button>';
-    card.querySelector('button').onclick = () => fillCard(card, meta);
+  } catch (error) {
+    if (!card.isConnected) return;
+    const hint = error.status === 429 ? 'طلبات كثيرة في وقت قصير. حاول بعد دقيقة.' : 'تعذّر عرض بيانات الطلب.';
+    card.innerHTML = `<span role="status">${hint}</span><button type="button" class="secondary-button">إعادة تحميل الطلب</button>`;
+    card.querySelector('button').onclick = event => {
+      event.currentTarget.disabled = true;
+      fillCard(card, meta).catch(fail);
+    };
     return;
   }
   if (!card.isConnected) return;
@@ -862,53 +872,50 @@ async function fillCard(card, meta) {
   card.innerHTML = `
     <div class="lead-head">
       <div>
-        <div class="lead-flags">
-          <span class="badge badge-unseen" data-badge-unseen hidden>جديد • لم يُشاهد</span>
+        <h2>${escapeHtml(a.name || 'الاسم غير متاح')}</h2>
+        ${a.phone ? `<button type="button" class="number phone-shortcut" dir="ltr" title="نسخ الرقم" aria-label="نسخ رقم ${escapeHtml(a.phone)}">${escapeHtml(a.phone)}</button>` : ''}
+        <div class="lead-flags"><span class="review-state"></span>
+          <span class="badge badge-unseen" data-badge-unseen hidden>غير مقروء</span>
           <span class="badge badge-sent" data-badge-sent hidden>✓ اتبعت للجروب</span>
-          ${creditLabel ? `<span class="badge badge-credit-${escapeHtml(creditTone)}">${escapeHtml(creditTone === 'good' ? 'مهيأ · ' : '')}${escapeHtml(creditLabel)}</span>` : ''}
+          ${creditLabel && creditTone !== 'unknown' ? `<span class="badge badge-credit-${escapeHtml(creditTone)}">${escapeHtml(creditLabel)}</span>` : ''}
           ${result.duplicates?.isDuplicate || meta.duplicate ? '<span class="badge badge-dup">مكرر</span>' : ''}
         </div>
-        <h2>${escapeHtml(a.name || 'الاسم غير متاح')}</h2>
-        <bdi dir="ltr" class="number">${escapeHtml(a.phone)}</bdi>
         <div class="lead-time">${escapeHtml(campaign?.name || 'حملة غير محددة')} · ${escapeHtml(dateText(meta.created_at))}</div>
       </div>
-      <div><span class="review-state"></span></div>
+
     </div>
     <div class="facts">${workSummary.map(x => `<span>${escapeHtml(x)}</span>`).join('')}${a.workAddress ? `<span>📍 ${escapeHtml(a.workAddress)}</span>` : ''}</div>
     <div class="contact-actions">
-      <button type="button" class="copy-button copy-wa-primary" data-copy-lead>نسخ لجروب واتساب</button>
-      ${number ? `<a class="whatsapp link-btn secondary-button" href="https://wa.me/${number}" target="_blank" rel="noopener noreferrer">واتساب العميل</a>
+      <button type="button" class="copy-button copy-wa-primary" data-copy-lead>نسخ البيانات</button>
+      ${number ? `<a class="whatsapp link-btn secondary-button" href="https://wa.me/${number}" target="_blank" rel="noopener noreferrer">واتساب</a>
         <a class="secondary-button link-btn" href="tel:+${number}">اتصال</a>` : ''}
-      ${a.phone ? '<button type="button" class="secondary-button copy-phone">نسخ الرقم</button>' : ''}
-      <button type="button" class="secondary-button" data-open-lead aria-expanded="false">تفاصيل الطلب</button>
+      <button type="button" class="primary-button" data-open-lead aria-expanded="false">تفاصيل الطلب</button>
     </div>
-    <div class="workflow-strip">
-      <button type="button" class="secondary-button wf-btn" data-toggle-sent aria-pressed="false">علّم اتبعت للجروب</button>
-      <button type="button" class="secondary-button wf-btn" data-toggle-seen>علّم كمُشاهد</button>
-      <label class="select-chip"><input type="checkbox" data-select-lead /> تحديد للنسخ الجماعي</label>
-    </div>
+    <label class="select-chip"><input type="checkbox" data-select-lead /> تحديد</label>
     <textarea data-copy-fallback aria-label="بيانات العميل للنسخ" rows="6" readonly hidden></textarea>
     <div class="inline-detail lead-inline-detail" hidden>
+      <div class="workflow-strip">
+        ${a.phone ? '<button type="button" class="secondary-button copy-phone">نسخ الرقم</button>' : ''}
+        <button type="button" class="secondary-button wf-btn" data-toggle-sent aria-pressed="false">تأكيد الإرسال للجروب</button>
+        <button type="button" class="secondary-button wf-btn" data-toggle-seen>اعتبار الطلب مقروءًا</button>
+      </div>
       ${result.alsoAppliedVia?.length ? `<p class="dup-banner">قدّم أيضًا عبر ${result.alsoAppliedVia.map(x => escapeHtml(x.campaignName || x.campaignId)).join('، ')}</p>` : ''}
       ${answerSection('بيانات العمل', rows.filter(r => work.has(r.key)))}
       ${answerSection('باقي إجابات العميل', rows.filter(r => !work.has(r.key) && !['name','phone'].includes(r.key)))}
       <small class="muted">رقم الطلب · ${escapeHtml(lead.id)}</small>
-    </div>
     <div class="review">
       <label>حالة الطلب <select>${options}</select></label>
       <button type="button" class="primary-button" disabled>حفظ الحالة</button>
       <span role="status"></span>
-    </div>`;
+    </div></div>`;
   reflectCardReviewBadges(card, meta);
   bindCopy(card, '.copy-phone', String(a.phone));
+  bindCopy(card, '.phone-shortcut', String(a.phone));
   const waBtn = card.querySelector('[data-copy-lead]');
   if (waBtn) {
     const waText = formatWhatsappLead(lead, meta);
     waBtn.onclick = async () => {
-      await copyTextSafe(waText, waBtn, card.querySelector('textarea'), 'تم النسخ للجروب ✓');
-      toggleLeadSent(meta.id, true);
-      reflectCardReviewBadges(card, meta);
-      applyClientViewFilter();
+      await copyTextSafe(waText, waBtn, card.querySelector('textarea'), 'تم النسخ ✓');
     };
   }
   const seenBtn = card.querySelector('[data-toggle-seen]');
@@ -924,6 +931,7 @@ async function fillCard(card, meta) {
       reflectCardReviewBadges(card, meta);
     } else {
       closeLeadDetail();
+      applyClientViewFilter();
     }
   };
   card.querySelector('[data-select-lead]').onchange = e => {
