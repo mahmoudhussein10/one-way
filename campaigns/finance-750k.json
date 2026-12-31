@@ -25,6 +25,7 @@
       {"key":"workDetail","type":"text","label":"نشاطك في أي مجال؟","required":true,"showIf":{"field":"workType","equals":"صاحب عمل"}},
       {"key":"jobTitle","type":"text","label":"إيه المسمى الوظيفي بتاعك؟","required":true,"showIf":{"field":"workType","equals":"بشغل وظيفة عليا"}},
       {"key":"loanAbove500k","type":"select","label":"هل عندك قرض ظاهر في iScore بأكتر من 500 ألف جنيه؟","required":true,"options":["نعم، أكتر من 500 ألف جنيه","500 ألف جنيه أو أقل","مفيش قرض ظاهر","مش متأكد"]},
+      {"key":"creditHistory","type":"select","label":"إيه حالة سداد الأقساط في iScore حسب معرفتك؟","required":true,"options":["ملتزم بالسداد","حصل تأخير أحيانًا","عندي تأخير حالي","مش متأكد أو ما سبقليش الاقتراض"]},
       {"key":"name","type":"text","label":"الاسم بالكامل","required":true},
       {"key":"phone","type":"phone","label":"رقم الموبايل للتواصل","required":true},
       {"key":"homeAddress","type":"text","label":"عنوان السكن (المحافظة والمنطقة فقط)","required":true},
