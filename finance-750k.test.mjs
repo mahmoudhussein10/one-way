@@ -21,7 +21,8 @@ test('750k offer has one application and no unrelated template terms', async () 
 });
 
 test('750k application requires consent and the relevant branch only', () => {
-  const data = { name: 'اختبار محلي', phone: '01000000000', homeAddress: 'القاهرة، مدينة نصر، شارع تجريبي', consent: true, workType: 'صاحب عمل', workDetail: 'تجارة', jobTitle: 'مدير', loanAbove500k: 'مش متأكد' };
+  assert.equal(formSchema.fields.find(f => f.key === 'homeAddress').label, 'عنوان السكن (المحافظة والمنطقة فقط)');
+  const data = { name: 'اختبار محلي', phone: '01000000000', homeAddress: 'القاهرة، مدينة نصر', consent: true, workType: 'صاحب عمل', workDetail: 'تجارة', jobTitle: 'مدير', loanAbove500k: 'مش متأكد' };
   assert.ok(normalize({...data, homeAddress: '   '}).error);
   assert.equal(normalize(data).value.homeAddress, data.homeAddress);
   assert.equal(normalize(data).value.jobTitle, undefined);
