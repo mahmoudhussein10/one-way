@@ -694,3 +694,46 @@ test('privacy checklist: flags each missing legal item independently', () => {
   assert.ok(LEAD_STATUSES.includes('documents_pending'));
   assert.equal(LEAD_STATUSES.length, 11);
 });
+
+
+test('director sessions only allow inbox access and single status changes', async () => {
+  const { randomBytes, scryptSync } = await import('node:crypto');
+  const { loginRole, memorySessionStore, createAdminSession, revokeAdminSession, authorized } = await import('./lib/server-api.js');
+  const salt = randomBytes(16);
+  const secret = randomBytes(20).toString('hex');
+  const old = process.env.DIRECTOR_LOGIN_HASH;
+  try {
+    process.env.DIRECTOR_LOGIN_HASH = 'scrypt-v1:' + salt.toString('base64') + ':' + scryptSync(secret, salt, 32).toString('base64');
+    const store = createFakeStore();
+    store.sessionStore = memorySessionStore();
+    const role = await loginRole(secret);
+    assert.equal(role, 'director');
+    assert.equal(await loginRole(secret + 'x'), null);
+    const { id } = await createAdminSession(store.sessionStore, 60, role);
+    const req = (url, method = 'GET', body, session = id) => makeReq({
+      caller: null, url: '/api/admin/' + url, method, body, headers: { cookie: 'owf_admin_session=' + session }
+    });
+    assert.equal(await authorized(req(''), store.sessionStore), false);
+    assert.equal(await resolveCaller(req('', 'GET', null, id.split('.')[1]), store), null);
+    const leads = createLeadsHandler(store);
+    const campaigns = createCampaignsHandler(store);
+    const lead = store.seedLead({ answers: {name:'Test'} });
+    const path = 'leads/' + lead.id;
+    assert.equal((await call(campaigns, req('campaigns'))).parsed.role, 'director');
+    assert.equal((await call(campaigns, req('campaigns', 'POST', {}))).status, 403);
+    assert.equal((await call(leads, req(path))).status, 200);
+    assert.equal((await call(leads, req('leads/export.csv'))).status, 403);
+    assert.equal((await call(leads, req('leads/bulk', 'POST', {}))).status, 403);
+    assert.equal((await call(leads, req(path, 'PATCH', {status:'qualified', assigned_to:'x'}))).status, 403);
+    assert.equal((await call(leads, req(path, 'PATCH', {status:'qualified'}))).status, 200);
+    const hash = process.env.DIRECTOR_LOGIN_HASH;
+    delete process.env.DIRECTOR_LOGIN_HASH;
+    assert.equal(await resolveCaller(req(''), store), null);
+    process.env.DIRECTOR_LOGIN_HASH = hash;
+    await revokeAdminSession(store.sessionStore, id);
+    assert.equal((await call(leads, req(path))).status, 401);
+  } finally {
+    if (old === undefined) delete process.env.DIRECTOR_LOGIN_HASH;
+    else process.env.DIRECTOR_LOGIN_HASH = old;
+  }
+});

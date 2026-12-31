@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createCipheriv, createDecipheriv, createHash, timingSafeEqual, randomUUID } from 'node:crypto';
-import { applySecurityHeaders, createAdminSession, memorySessionStore, revokeAdminSession, validateAdminSession, ADMIN_SESSION_TTL_SECONDS, matchesAdminLogin } from './lib/server-api.js';
+import { applySecurityHeaders, createAdminSession, memorySessionStore, revokeAdminSession, validateAdminSession, ADMIN_SESSION_TTL_SECONDS, loginRole } from './lib/server-api.js';
 import { createLocalStore, createSupabaseStore } from './lib/store.js';
 import { normalizeForCampaign } from './lib/form-submission.js';
 import { buildLeadMetadata, getCampaignPage, getPublishedCampaign } from './lib/campaign-engine.js';
@@ -91,7 +91,7 @@ async function authorized(req) {
 // uses the Supabase-backed store; the deprecated raw-token cookie is still
 // accepted here until the Supabase Auth cutover.
 const adminSessions = memorySessionStore();
-async function setAdminSession(req,res,clear=false) {
+async function setAdminSession(req,res,clear=false,role='owner') {
   const secure=req.headers['x-forwarded-proto']==='https';
   if (clear) {
     const sessionId = cookieValue(req,'owf_admin_session');
@@ -99,7 +99,7 @@ async function setAdminSession(req,res,clear=false) {
     res.setHeader('set-cookie',`owf_admin_session=; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=0${secure?'; Secure':''}`);
     return;
   }
-  const session = await createAdminSession(adminSessions);
+  const session = await createAdminSession(adminSessions, ADMIN_SESSION_TTL_SECONDS, role);
   res.setHeader('set-cookie',`owf_admin_session=${encodeURIComponent(session.id)}; Path=/api/admin; HttpOnly; SameSite=Strict; Max-Age=${ADMIN_SESSION_TTL_SECONDS}${secure?'; Secure':''}`);
 }
 function sameOrigin(req) {
@@ -211,8 +211,9 @@ const server = http.createServer(async (req,res) => {
       }
       if (rateLimited(req,'admin-login')) return json(res,429,{error:'محاولات كتير في وقت قصير. حاول بعد دقيقة.'});
       const data=await readBody(req);
-      if (!(await matchesAdminLogin(data?.token))) return json(res,401,{error:'كلمة المرور غير صحيحة.'});
-      await setAdminSession(req,res);
+      const role = await loginRole(data?.token);
+      if (!role) return json(res,401,{error:'كلمة المرور غير صحيحة.'});
+      await setAdminSession(req,res,false,role);
       return json(res,200,{ok:true,expiresInSeconds:ADMIN_SESSION_TTL_SECONDS});
     }
     if (url.pathname === '/api/admin/session') { res.setHeader('allow','POST, DELETE'); return json(res,405,{error:'الطريقة غير مسموحة.'}); }

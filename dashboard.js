@@ -100,6 +100,10 @@ document.querySelectorAll('.hub-nav button').forEach((btn) => btn.addEventListen
 // -------------------------------------------------------------- campaigns ---
 async function loadCampaigns() {
   const { result } = await api('/api/admin/campaigns');
+  if (result.role === 'director' && manageSite) {
+    location.replace('/admin');
+    throw new Error('جاري فتح الطلبات');
+  }
   campaigns = result.campaigns || [];
   if (manageSite) renderCampaigns();
   fillCampaignSelects();
@@ -711,9 +715,10 @@ $('#loginForm').addEventListener('submit', async (event) => {
     const sessionResult = await session.json();
     if (session.status === 401) throw new Error('كلمة المرور غير صحيحة.');
     if (!session.ok) throw new Error(sessionResult.error || 'تعذر تسجيل الدخول.');
-    showDashboard();
     passwordInput.value = '';
-    await initHub();
+    await loadCampaigns();
+    showDashboard();
+    await initHub(true);
   } catch (error) { loginError.textContent = error.message; }
   finally { button.disabled = false; button.textContent = 'دخول لوحة الإدارة'; }
 });

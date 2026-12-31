@@ -42,7 +42,12 @@ function stripPrefix(segments) {
   return s;
 }
 
-const LIST_ROLES = ['owner', 'administrator', 'media_buyer', 'sales_manager', 'sales_agent', 'analyst'];
+const LIST_ROLES = ['owner', 'administrator', 'media_buyer', 'sales_manager', 'sales_agent', 'analyst', 'director'];
+
+function inboxLead(row) {
+  return { id: row.id, created_at: row.created_at || row.createdAt, campaign_id: row.campaign_id || row.campaignId,
+    status: row.status, repayment: row.repayment, duplicate: row.duplicate };
+}
 const CHANGE_ROLES = ['owner', 'administrator', 'sales_manager', 'sales_agent'];
 
 // Scope a lead query to the caller's CRM visibility (contract roles matrix).
@@ -179,12 +184,14 @@ export function createLeadsHandler(store) {
         });
         if (!filters) return;
         if (query.q || query.answer_key || query.credit || query.summary === '1') {
-          if (!['owner','administrator'].includes(caller.role)) return json(res,403,{error:'البحث في بيانات العملاء متاح للمالك أو المدير فقط.'});
+          if (!['owner','administrator','director'].includes(caller.role)) return json(res,403,{error:'البحث في بيانات العملاء متاح للمالك أو المدير فقط.'});
           const matches=await queryCustomers(store,filters,query,{includeSummary:query.summary === '1'});
           const body={leads:matches.slice(offset,offset+perPage),pagination:paginate(matches.length,page,perPage)};
           if (query.summary === '1') body.summary=summarizeLeads(matches);
+          if (caller.role === 'director') body.leads = body.leads.map(inboxLead);
           return json(res,200,body);
         }
+        const present = caller.role === 'director' ? inboxLead : listSafeLead;
         const result = await store.listLeads({ filters, page, perPage });
         let leads = [];
         let total = null;
@@ -204,11 +211,11 @@ export function createLeadsHandler(store) {
           // Adapter cannot return an exact total (no count header); report
           // the page honestly instead of inventing a total.
           return json(res, 200, {
-            leads: leads.map(listSafeLead),
+            leads: leads.map(present),
             pagination: { page, per_page: perPage, total: null, total_pages: null, has_next: leads.length === perPage, has_prev: page > 1 },
           });
         }
-        return json(res, 200, { leads: leads.map(listSafeLead), pagination: paginate(total, page, perPage) });
+        return json(res, 200, { leads: leads.map(present), pagination: paginate(total, page, perPage) });
       }
 
       if (!first) return json(res, 404, { error: 'الطلب غير موجود.' });
@@ -231,6 +238,7 @@ export function createLeadsHandler(store) {
         } catch {
           answers = null;
         }
+        if (caller.role === 'director') return json(res, 200, { lead: { ...inboxLead(record), answers } });
         const phoneHash = record.phone_hash || record.phoneHash;
         const duplicates = await findDuplicates(store, {
           phoneHash,
@@ -266,9 +274,13 @@ export function createLeadsHandler(store) {
 
       // ---- PATCH /api/admin/leads/:id ----
       if (req.method === 'PATCH' && segments.length === 1) {
-        const caller = await guard(req, res, store, CHANGE_ROLES);
+        const caller = await guard(req, res, store, [...CHANGE_ROLES, 'director']);
         if (!caller) return;
         const body = await readBody(req);
+        const restricted = caller.role === 'director';
+        if (restricted && (!body || Object.keys(body).length !== 1 || !Object.hasOwn(body, 'status'))) {
+          return json(res, 403, { error: 'يمكن تعديل حالة الطلب فقط.' });
+        }
         const valid = validateLeadPatch(body);
         if (valid.error) return json(res, 400, { error: valid.error });
         const existing = await store.getLead(leadId);
@@ -280,11 +292,11 @@ export function createLeadsHandler(store) {
           return json(res, 403, { error: 'ليس لديك صلاحية تغيير الحالة.' });
         }
         const updated = await store.updateLead(leadId, valid.patch);
-        if (valid.patch.status !== undefined) await store.addEvent(leadId, 'status_change', caller.id, { from: existing.status, to: valid.patch.status });
+        if (valid.patch.status !== undefined) await store.addEvent(leadId, 'status_change', restricted ? null : caller.id, { ...(restricted && {actor_role: 'director'}), from: existing.status, to: valid.patch.status });
         if (valid.patch.assigned_to !== undefined) await store.addEvent(leadId, 'assigned', caller.id, { to: valid.patch.assigned_to });
         if (valid.patch.follow_up_at !== undefined) await store.addEvent(leadId, 'follow_up_set', caller.id, { at: valid.patch.follow_up_at });
-        await store.audit(caller.id, 'lead_updated', 'lead', leadId, { fields: Object.keys(valid.patch) });
-        return json(res, 200, { lead: listSafeLead(updated || { ...existing, ...valid.patch, id: leadId }) });
+        await store.audit(restricted ? null : caller.id, 'lead_updated', 'lead', leadId, { ...(restricted && {actor_role: 'director'}), fields: Object.keys(valid.patch) });
+        return json(res, 200, { lead: (restricted ? inboxLead : listSafeLead)(updated || { ...existing, ...valid.patch, id: leadId }) });
       }
 
       // ---- POST /api/admin/leads/:id/notes ----

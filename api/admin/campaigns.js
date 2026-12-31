@@ -68,9 +68,10 @@ export function createCampaignsHandler(store) {
 
       // ---- GET /api/admin/campaigns (list) ----
       if (req.method === 'GET' && segments.length === 0) {
-        const caller = await guard(req, res, store, ['owner', 'administrator', 'media_buyer', 'sales_manager', 'sales_agent', 'analyst']);
+        const caller = await guard(req, res, store, ['owner', 'administrator', 'media_buyer', 'sales_manager', 'sales_agent', 'analyst', 'director']);
         if (!caller) return;
         const campaigns = await store.listCampaigns();
+        if (caller.role === 'director') return json(res, 200, { role: 'director', campaigns: campaigns.map(({id, name}) => ({id, name})) });
         return json(res, 200, { campaigns });
       }
 
