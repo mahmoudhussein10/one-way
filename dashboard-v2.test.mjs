@@ -93,3 +93,18 @@ test('lead details expand inline under the card, no bottom panel', async () => {
   // Single-open accordion: opening closes any previously open detail first.
   assert.match(js, /closeLeadDetail\(\);\n  const card = leadCardEl\(id\);/);
 });
+
+test('individual contact actions remain separate from campaign management and group tools', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('./dashboard.html', import.meta.url), 'utf8');
+  const js = await readFile(new URL('./dashboard.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(html + js, /جروب|bulkCopyWaBtn|data-toggle-sent|data-select-lead|sentToGroupIds/);
+  assert.match(html, /hidden type="button" data-section="campaigns"/);
+  assert.match(html, /hidden type="button" data-section="settings"/);
+  const actions = js.match(/<div class="contact-actions">([\s\S]*?)<\/div>/)[1];
+  assert.match(actions, /tel:/);
+  assert.match(actions, /wa\.me/);
+  assert.match(actions, /data-open-lead/);
+  assert.doesNotMatch(actions, /data-copy-lead/);
+  assert.match(js, /class="detail-tools">[\s\S]*?data-copy-lead/);
+});

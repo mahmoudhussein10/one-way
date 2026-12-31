@@ -18,9 +18,9 @@
   </header>
   <main class="dash-main">
     <section class="login-card" id="loginCard">
-      <p class="eyebrow">دخول الموظفين</p>
-      <h1>لوحة الإدارة،<br><em>في مكان واحد.</em></h1>
-      <p class="muted">اكتب كلمة المرور للدخول إلى لوحة الإدارة.</p>
+      <p class="eyebrow">One Way Finance</p>
+      <h1>طلبات العملاء</h1>
+      <p class="muted">اكتب كلمة المرور لمتابعة الطلبات.</p>
       <form id="loginForm" method="post" action="/api/admin/session" autocomplete="on">
         <input type="hidden" name="username" autocomplete="username" value="admin" />
         <label for="adminPassword">كلمة المرور</label>
@@ -38,8 +38,8 @@
       <div class="workspace-bar">
         <nav class="hub-nav" aria-label="أقسام لوحة الإدارة">
           <button type="button" data-section="crm" class="active">الطلبات <span id="navLeadCount" class="nav-count" aria-live="polite" hidden></span></button>
-          <button type="button" data-section="campaigns">الحملات</button>
-          <button type="button" data-section="settings">الإعدادات</button>
+          <button hidden type="button" data-section="campaigns">الحملات</button>
+          <button hidden type="button" data-section="settings">الإعدادات</button>
         </nav>
         <button id="logoutBtn" class="secondary-button" type="button">تسجيل الخروج</button>
       </div>
@@ -135,25 +135,17 @@
       <section class="hub-section" id="section-crm">
         <div class="card">
           <div class="inbox-head">
-            <div><h2>طلبات العملاء</h2><p class="inbox-subtitle">افتح الطلب لمراجعة البيانات وتغيير الحالة.</p></div>
+            <div><h2>طلبات العملاء</h2></div>
             <button id="refreshInbox" type="button" class="secondary-button">تحديث</button>
           </div>
           <div id="leadSummary" class="summary-strip" aria-live="polite"></div>
           <form id="leadFilters" class="form-grid filters-main">
-            <input id="filterSearch" type="search" autocomplete="off" aria-label="بحث بالاسم أو الموبايل أو رقم الطلب" placeholder="ابحث بالاسم أو الموبايل أو رقم الطلب" />
+            <input id="filterSearch" type="search" autocomplete="off" aria-label="بحث بالاسم أو الموبايل أو رقم الطلب" placeholder="ابحث بالاسم أو رقم الموبايل" />
             <button class="primary-button" type="submit">بحث</button>
             <button class="secondary-button" type="button" id="resetInbox" hidden>مسح الفلاتر</button>
             <details class="advanced-filters"><summary>تصفية الطلبات</summary><div class="form-grid filters-grid">
               <label>الحملة<select id="filterCampaign" aria-label="الحملة"><option value="">كل الحملات</option></select></label>
               <label>حالة الطلب<select id="filterStatus" aria-label="حالة الطلب"><option value="">كل الحالات</option></select></label>
-              <label>عرض في الصفحة الحالية
-                <select id="localView">
-                  <option value="all">كل الطلبات</option>
-                  <option value="unseen">غير مقروء على هذا الجهاز</option>
-                  <option value="not_sent">لم تُرسل للجروب</option>
-                  <option value="sent">أُرسلت للجروب</option>
-                </select>
-              </label>
               <label>سجل السداد
                 <select id="filterCredit">
                   <option value="">الكل</option>
@@ -162,7 +154,7 @@
                   <option value="unknown">غير معروف</option>
                 </select>
               </label>
-              </div><details class="more-filters"><summary>بحث متقدم وتصدير</summary><div class="form-grid filters-grid">
+              </div><details class="more-filters" hidden><summary>بحث متقدم وتصدير</summary><div class="form-grid filters-grid">
                   <label>المسؤول<input id="filterAssignee" placeholder="معرّف المسؤول" dir="ltr" /></label>
                   <label>أقل نقاط<input id="filterScoreMin" type="number" min="0" max="100" /></label>
               <label>مفتاح إجابة النموذج<input id="filterAnswerKey" dir="ltr" placeholder="مثال: city" /></label>
@@ -174,32 +166,10 @@
               </div><p class="muted small">البحث في بيانات العملاء للمالك والمدير حتى ٥٠٠٠ طلب. حدّد الفترة أو الحملة لتضييق البحث.</p></details><button type="submit" class="primary-button">عرض النتائج</button></details>
             </form>
           <div class="inbox-summary" role="status">
-            <span id="resultCaption">المعروض <strong id="leadCount">0</strong></span><span id="leadPageInfo"></span>
-            <button type="button" id="showUnseenOnlyBtn" aria-pressed="false">غير مقروء هنا (<span id="unseenCountBadge">0</span>)</button>
-            <details class="page-tools"><summary>أدوات الصفحة</summary>
-              <div><p id="unseenSummaryText"></p>
-              <button id="markAllSeenBtn" type="button" class="secondary-button">اعتبار الطلبات الظاهرة مقروءة</button>
-              <button id="selectReadyPageBtn" type="button" class="secondary-button">تحديد الملتزمين بالسداد في الصفحة</button></div>
-            </details>
+            <span id="leadPageInfo"></span>
             <span id="inboxMessage"></span>
           </div>
           <p id="activeFilters" hidden></p>
-          <div class="bulk-bar" id="bulkBar" hidden>
-            <div class="bulk-bar-top">
-              <strong id="bulkCount"></strong>
-              <button id="bulkCopyWaBtn" class="copy-button" type="button">نسخ المحدد لجروب واتساب</button>
-              <button id="bulkMarkSentBtn" class="secondary-button" type="button">تأكيد إرسال المحدد للجروب</button>
-              <button id="bulkMarkSeenBtn" class="secondary-button" type="button">اعتبار المحدد مقروءًا</button>
-              <button id="bulkClearBtn" class="secondary-button" type="button">إلغاء التحديد</button>
-            </div>
-            <details><summary>تعديل حالة الطلبات المحددة</summary><div class="bulk-bar-status">
-              <select id="bulkStatus"><option value="">تغيير الحالة إلى…</option></select>
-              <input id="bulkAssignee" placeholder="إسناد إلى (معرّف)" dir="ltr" />
-              <input id="bulkTag" placeholder="وسم" />
-              <button id="bulkApplyBtn" class="primary-button" type="button">تطبيق التغييرات</button>
-            </div></details>
-            <textarea id="bulkCopyFallback" aria-label="بيانات العملاء المحددين للنسخ" rows="6" readonly hidden></textarea>
-          </div>
           <div id="leadList" class="lead-list" aria-live="polite"></div>
           <div class="pager">
             <button id="prevPageBtn" class="secondary-button" type="button">السابق</button>
