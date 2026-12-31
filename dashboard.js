@@ -722,7 +722,7 @@ function renderLeads() {
   for (let i = 0; i < 4; i++) worker();
 }
 
-const answerLabels = {loanAbove500k:'قرض ظاهر في iScore بأكثر من 500 ألف جنيه',name:'الاسم',phone:'رقم الموبايل',workType:'طبيعة العمل',workDetail:'تفاصيل العمل',workAddress:'عنوان العمل',creditHistory:'سجل السداد حسب إفادة العميل',employmentSector:'قطاع العمل',workplaceType:'نوع جهة العمل',workplaceTypeOther:'نوع جهة العمل الآخر',jobTitle:'المسمى الوظيفي',jobTitleOther:'المسمى الوظيفي الآخر',carOwner:'هل العربية باسمك؟',carModelYear:'موديل العربية',carMakeModel:'نوع العربية وفئتها',carStatus:'حالة العربية (خالصة/حظر بيع)',requestedAmount:'التمويل المطلوب',city:'المحافظة',consent:'الموافقة على استخدام البيانات',analyticsConsent:'الموافقة على القياس الإعلاني'};
+const answerLabels = {homeAddress:'عنوان السكن',loanAbove500k:'قرض ظاهر في iScore بأكثر من 500 ألف جنيه',name:'الاسم',phone:'رقم الموبايل',workType:'طبيعة العمل',workDetail:'تفاصيل العمل',workAddress:'عنوان العمل',creditHistory:'سجل السداد حسب إفادة العميل',employmentSector:'قطاع العمل',workplaceType:'نوع جهة العمل',workplaceTypeOther:'نوع جهة العمل الآخر',jobTitle:'المسمى الوظيفي',jobTitleOther:'المسمى الوظيفي الآخر',carOwner:'هل العربية باسمك؟',carModelYear:'موديل العربية',carMakeModel:'نوع العربية وفئتها',carStatus:'حالة العربية (خالصة/حظر بيع)',requestedAmount:'التمويل المطلوب',city:'المحافظة',consent:'الموافقة على استخدام البيانات',analyticsConsent:'الموافقة على القياس الإعلاني'};
 const answerPreferred = {workType:'workTypeLabel',creditHistory:'creditHistoryLabel',employmentSector:'employmentSectorLabel',workplaceType:'workplaceTypeLabel',jobTitle:'jobTitleLabel'};
 const answerExcluded = new Set(['id','createdAt','screening','consentAt',...Object.values(answerPreferred)]);
 function answerRows(answers) {

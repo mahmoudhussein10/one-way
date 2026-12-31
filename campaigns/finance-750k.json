@@ -27,6 +27,7 @@
       {"key":"loanAbove500k","type":"select","label":"هل عندك قرض ظاهر في iScore بأكتر من 500 ألف جنيه؟","required":true,"options":["نعم، أكتر من 500 ألف جنيه","500 ألف جنيه أو أقل","مفيش قرض ظاهر","مش متأكد"]},
       {"key":"name","type":"text","label":"الاسم بالكامل","required":true},
       {"key":"phone","type":"phone","label":"رقم الموبايل للتواصل","required":true},
+      {"key":"homeAddress","type":"text","label":"عنوان السكن (المحافظة، المنطقة، الشارع)","required":true},
       {"key":"consent","type":"checkbox","label":"أوافق على استخدام بياناتي لمراجعة طلبي والتواصل معايا بخصوص العرض.","required":true}
     ]
   }
