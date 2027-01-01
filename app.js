@@ -64,6 +64,11 @@ const workDetailPrompts = {
 // resubmission after a refresh does not create a duplicate lead. It is
 // cleared on success and a fresh key is issued for any later submission.
 const formCampaignSlug=document.querySelector('#wizard')?.dataset?.campaignSlug || 'original';
+const loanFields = JSON.parse(document.querySelector('#wizard')?.dataset?.loanFields || '[]');
+function visibleLoanFields() {
+  return loanFields.filter(({showIf}) => !showIf ||
+    (answers[showIf.field] && answers[showIf.field] !== showIf.notEquals));
+}
 const idempotencyStorageKey=formCampaignSlug==='original'?'owf_idempotency_key':`owf_idempotency_key:${formCampaignSlug}`;
 function loadIdempotencyKey() {
   try {
@@ -120,6 +125,7 @@ function renderForm() {
       ${answers.workType === 'employee' && answers.workplaceType ? textField('jobTitle', 'مسمّاك الوظيفي أو بتشتغل إيه بالتحديد؟', 'مثال: مدير حسابات، فرد أمن، مدرس رياضيات، أو محاسب ضرائب') : ''}
       ${answers.workType && answers.workType !== 'employee' ? textField('workDetail', workDetailPrompts[answers.workType][0], workDetailPrompts[answers.workType][1]) : ''}
       ${textField('workAddress', 'عنوان الشغل أو النشاط', 'المحافظة والمدينة أو الحي', 'text')}
+      ${visibleLoanFields().map(f => optionGroup(f.key, escapeHtml(f.label), f.options.map(v => [escapeHtml(v), escapeHtml(v)]))).join('')}
       ${optionGroup('creditHistory', 'سجل السداد (الآي سكور) حسب معرفتك', creditOptions, 'اختار أقرب إجابة. ده سؤال مبدئي ومش بنعمل استعلام آي سكور هنا.')}
       <label class="consent full"><input type="checkbox" name="consent" ${answers.consent ? 'checked' : ''}><span>أوافق على استخدام بياناتي لمراجعة الطلب والتواصل معي بخصوصه. <a href="#" class="policy-link" aria-disabled="true">سياسة الخصوصية (الرابط غير متاح حاليًا)</a></span></label>
       <label class="consent analytics-consent full"><input type="checkbox" name="analyticsConsent" ${analyticsConsent ? 'checked' : ''}><span>اختياري: أوافق على استخدام Meta لقياس الزيارات والطلبات وتحسين الإعلانات.<small>Meta تستقبل معلومات تقنية عن الزيارة. موافقتك مش شرط لإرسال الطلب.</small></span></label>
@@ -151,6 +157,7 @@ function renderForm() {
     } else if (choice === 'jobTitle' && value !== answers.jobTitle) {
       answers.jobTitleOther = '';
     }
+    if (choice === 'loanHistory' && value !== answers.loanHistory) delete answers.loanAbove500k;
     answers[choice] = value;
     renderForm();
     formError.textContent = '';
@@ -184,6 +191,7 @@ async function submitForm(event) {
   else if (answers.workType && answers.workType !== 'employee' && answers.workDetail.trim().length < 2) formError.textContent = 'اشرح طبيعة شغلك بالتحديد.';
   else if (answers.workType && answers.workType !== 'employee' && answers.workDetail.trim().length > 150) formError.textContent = 'اكتب طبيعة شغلك في ١٥٠ حرف أو أقل.';
   else if (answers.workAddress.trim().length < 4) formError.textContent = 'اكتب عنوان الشغل أو النشاط بشكل مختصر.';
+  else if (visibleLoanFields().some(f => !answers[f.key])) formError.textContent = 'جاوب على أسئلة القرض من فضلك.';
   else if (!answers.creditHistory) formError.textContent = 'اختار الإجابة الأقرب لحالة سجل السداد.';
   else if (!answers.consent) formError.textContent = 'وافق على استخدام البيانات والتواصل بخصوص الطلب قبل الإرسال.';
   else {

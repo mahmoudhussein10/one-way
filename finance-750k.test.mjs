@@ -50,3 +50,27 @@ test('750k application requires consent and the relevant branch only', () => {
   assert.equal(normalize(senior).value.loanAbove500k, senior.loanAbove500k);
   assert.ok(normalize({...senior, jobTitle: ''}).error);
 });
+
+test('finance-750k keeps the original work fields and validates only visible loan questions', async () => {
+  const { ORIGINAL_FORM_FIELDS: fields } = await import('./lib/store.js');
+  const { normalizeForCampaign } = await import('./lib/form-submission.js');
+  const store = { getCampaignBySlug: async slug => ({id:'test',slug,status:'published'}), getFormSchema: async () => ({fields}) };
+  const base = { campaignSlug:'finance-750k', name:'اختبار محلي',phone:'01000000000',workType:'shop',workDetail:'تجارة',workAddress:'القاهرة المعادي',creditHistory:'regular',consent:true };
+  const submit = extra => normalizeForCampaign(store, {...base,...extra});
+  const html = await renderCampaignPage({ campaign:{slug:base.campaignSlug}, page, formSchema:{fields} }, await loadTemplate());
+  assert.match(html, /data-loan-fields=/);
+  assert.match(html, /src="\/app.js"/);
+  assert.ok((await submit({})).error);
+  assert.ok((await submit({loanHistory:'invalid'})).error);
+  for (const loanHistory of ['لديّ قرض حاليًا','سبق لي الحصول على قرض وسددته بالكامل']) {
+    assert.ok((await submit({loanHistory})).error);
+    assert.ok((await submit({loanHistory,loanAbove500k:'invalid'})).error);
+    const {value} = await submit({loanHistory,loanAbove500k:'مش متأكد'});
+    assert.equal(value.loanHistory,loanHistory);
+    assert.equal(value.loanAbove500k,'مش متأكد');
+    assert.equal(value.workAddress,base.workAddress);
+  }
+  const never = await submit({loanHistory:'لم أحصل على قرض من قبل',loanAbove500k:'مش متأكد'});
+  assert.equal(never.value.loanAbove500k,undefined);
+  assert.equal((await submit({campaignSlug:'other',loanHistory:'invalid'})).value.loanHistory,undefined);
+});
