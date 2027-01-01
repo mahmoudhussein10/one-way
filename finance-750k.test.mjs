@@ -23,7 +23,13 @@ test('750k offer has one application and no unrelated template terms', async () 
 
 test('750k application requires consent and the relevant branch only', () => {
   assert.equal(formSchema.fields.find(f => f.key === 'homeAddress').label, 'عنوان السكن (المحافظة والمنطقة فقط)');
-  const data = { name: 'اختبار محلي', phone: '01000000000', homeAddress: 'القاهرة، مدينة نصر', consent: true, workType: 'صاحب عمل', workDetail: 'تجارة', jobTitle: 'مدير', loanAbove500k: 'مش متأكد', creditHistory: 'ملتزم بالسداد' };
+  const data = { name: 'اختبار محلي', phone: '01000000000', homeAddress: 'القاهرة، مدينة نصر', consent: true, workType: 'صاحب عمل', workDetail: 'تجارة', jobTitle: 'مدير', creditCardHistory: 'لديّ بطاقة ائتمانية حاليًا', loanAbove500k: 'مش متأكد', creditHistory: 'ملتزم بالسداد' };
+  const legacy = {...formSchema, fields:formSchema.fields.filter(f => f.key !== 'creditCardHistory')};
+  for (const creditCardHistory of ['', undefined, 'invalid']) assert.ok(normalizeCampaignSubmission({...data, creditCardHistory}, legacy, campaign.slug).error);
+  for (const creditCardHistory of formSchema.fields.find(f => f.key === 'creditCardHistory').options) {
+    assert.equal(normalizeCampaignSubmission({...data, creditCardHistory}, legacy, campaign.slug).value.creditCardHistory, creditCardHistory);
+  }
+  assert.equal(normalizeCampaignSubmission(data, legacy, 'other').value.creditCardHistory, undefined);
   for (const creditHistory of ['', undefined, 'invalid']) assert.ok(normalize({...data, creditHistory}).error);
   const choices = formSchema.fields.find(f => f.key === 'creditHistory').options;
   assert.deepEqual(choices.map(creditHistory => repaymentMarker(normalize({...data, creditHistory}).value.creditHistory).key),

@@ -319,3 +319,18 @@ body:has(#dashboard:not([hidden])) .dash-header{height:68px;padding-inline:max(3
  #leadList .lead-head h2{font-size:18px}
  #leadList .contact-actions{gap:6px}
 }
+
+#leadList .quick-review{grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid #eeeae2;padding-top:10px;margin-top:5px}
+.quick-review button{--ink:#225b7a;--surface:#eef7fc;min-height:44px;padding:5px 17px;border:1px solid currentColor;border-radius:10px;font-family:inherit;font-size:14px;font-weight:700;color:var(--ink);background:white;cursor:pointer}
+.quick-review [data-action=approved]{--ink:#15633e;--surface:#ecf9ef}
+.quick-review [data-action=rejected]{--ink:#992e29;--surface:#fff1ee}
+.quick-review button:enabled:hover{background:var(--surface)}
+.quick-review button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white;opacity:1;cursor:default}
+.quick-review [role=status]{font-size:13px}
+.quick-review [role=status]:empty{display:none}
+@media(max-width:720px){
+ #leadList .quick-review{gap:6px;margin:0}
+ .quick-review button{flex:1;padding:5px 2px;font-size:13px;white-space:nowrap}
+ .quick-review [data-action=contacted]{flex:1.5}
+ .quick-review [role=status]{width:100%}
+}

@@ -737,3 +737,24 @@ test('director sessions only allow inbox access and single status changes', asyn
     else process.env.DIRECTOR_LOGIN_HASH = old;
   }
 });
+
+test('contact stays visible before or after a decision for both dashboard logins', async () => {
+  for (const role of ['director','owner']) {
+    const store = createFakeStore();
+    const handler = createLeadsHandler(store);
+    for (const decisionFirst of [true,false]) {
+      const lead = store.seedLead({});
+      const request = async body => {
+        const response = await call(handler, makeReq({url:'/api/admin/leads/'+lead.id, caller:{id:role,role}, method:body?'PATCH':'GET', body}));
+        assert.equal(response.status, 200);
+        return response.parsed.lead;
+      };
+      assert.equal((await request()).contacted, false);
+      if (decisionFirst) await request({status:'approved'});
+      assert.equal((await request({contacted:true})).status, decisionFirst ? 'approved' : 'contacted');
+      await request({status:'rejected'});
+      assert.equal((await request()).contacted, true);
+      assert.equal((await request()).status, 'rejected');
+    }
+  }
+});

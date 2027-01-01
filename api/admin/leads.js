@@ -238,7 +238,10 @@ export function createLeadsHandler(store) {
         } catch {
           answers = null;
         }
-        if (caller.role === 'director') return json(res, 200, { lead: { ...inboxLead(record), answers } });
+        const events = store.listLeadEvents ? await store.listLeadEvents(leadId) : [];
+        const contacted = record.status === 'contacted' || events.some(e => e.type === 'contacted' ||
+          (e.type === 'status_change' && [e.payload?.from, e.payload?.to].includes('contacted')));
+        if (caller.role === 'director') return json(res, 200, { lead: { ...inboxLead(record), answers, contacted } });
         const phoneHash = record.phone_hash || record.phoneHash;
         const duplicates = await findDuplicates(store, {
           phoneHash,
@@ -255,13 +258,12 @@ export function createLeadsHandler(store) {
           }
           alsoAppliedVia.push({ campaignId: otherCampaignId, campaignName: name, leadId: other.id, createdAt: other.created_at || other.createdAt });
         }
-        const [notes, tags, events] = await Promise.all([
+        const [notes, tags] = await Promise.all([
           typeof store.listLeadNotes === 'function' ? store.listLeadNotes(leadId) : [],
           typeof store.listLeadTags === 'function' ? store.listLeadTags(leadId) : [],
-          typeof store.listLeadEvents === 'function' ? store.listLeadEvents(leadId) : [],
         ]);
         return json(res, 200, {
-          lead: { ...listSafeLead(record), answers, score_reasons: record.score_reasons || record.scoreReasons || [] },
+          lead: { ...listSafeLead(record), answers, contacted, score_reasons: record.score_reasons || record.scoreReasons || [] },
           notes, tags, events,
           duplicates: {
             isDuplicate: duplicates.isDuplicate,
@@ -278,10 +280,11 @@ export function createLeadsHandler(store) {
         if (!caller) return;
         const body = await readBody(req);
         const restricted = caller.role === 'director';
-        if (restricted && (!body || Object.keys(body).length !== 1 || !Object.hasOwn(body, 'status'))) {
+        const markContact = body?.contacted === true && Object.keys(body).length === 1;
+        if (restricted && !markContact && (!body || Object.keys(body).length !== 1 || !Object.hasOwn(body, 'status'))) {
           return json(res, 403, { error: 'يمكن تعديل حالة الطلب فقط.' });
         }
-        const valid = validateLeadPatch(body);
+        const valid = validateLeadPatch(markContact ? { status: 'contacted' } : body);
         if (valid.error) return json(res, 400, { error: valid.error });
         const existing = await store.getLead(leadId);
         if (!existing) return json(res, 404, { error: 'الطلب غير موجود.' });
@@ -291,8 +294,13 @@ export function createLeadsHandler(store) {
         if (valid.patch.status !== undefined && !can(caller.role, 'crm_change', { isOwn: (existing.assigned_to ?? existing.assignedTo) === caller.id })) {
           return json(res, 403, { error: 'ليس لديك صلاحية تغيير الحالة.' });
         }
+        if (markContact && !['new', 'pending_review', 'no_answer'].includes(existing.status)) {
+          await store.addEvent(leadId, 'contacted', restricted ? null : caller.id, { actor_role: caller.role });
+          return json(res, 200, { lead: { ...inboxLead(existing), contacted: true } });
+        }
+        const previousStatus = existing.status;
         const updated = await store.updateLead(leadId, valid.patch);
-        if (valid.patch.status !== undefined) await store.addEvent(leadId, 'status_change', restricted ? null : caller.id, { ...(restricted && {actor_role: 'director'}), from: existing.status, to: valid.patch.status });
+        if (valid.patch.status !== undefined) await store.addEvent(leadId, 'status_change', restricted ? null : caller.id, { ...(restricted && {actor_role: 'director'}), from: previousStatus, to: valid.patch.status });
         if (valid.patch.assigned_to !== undefined) await store.addEvent(leadId, 'assigned', caller.id, { to: valid.patch.assigned_to });
         if (valid.patch.follow_up_at !== undefined) await store.addEvent(leadId, 'follow_up_set', caller.id, { at: valid.patch.follow_up_at });
         await store.audit(restricted ? null : caller.id, 'lead_updated', 'lead', leadId, { ...(restricted && {actor_role: 'director'}), fields: Object.keys(valid.patch) });

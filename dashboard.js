@@ -470,7 +470,7 @@ function renderLeads() {
 
 }
 
-const answerLabels = {homeAddress:'عنوان السكن',loanAbove500k:'قرض ظاهر في iScore بأكثر من 500 ألف جنيه',name:'الاسم',phone:'رقم الموبايل',workType:'طبيعة العمل',workDetail:'تفاصيل العمل',workAddress:'عنوان العمل',creditHistory:'سجل السداد حسب إفادة العميل',employmentSector:'قطاع العمل',workplaceType:'نوع جهة العمل',workplaceTypeOther:'نوع جهة العمل الآخر',jobTitle:'المسمى الوظيفي',jobTitleOther:'المسمى الوظيفي الآخر',carOwner:'هل العربية باسمك؟',carModelYear:'موديل العربية',carMakeModel:'نوع العربية وفئتها',carStatus:'حالة العربية (خالصة/حظر بيع)',requestedAmount:'التمويل المطلوب',city:'المحافظة',consent:'الموافقة على استخدام البيانات',analyticsConsent:'الموافقة على القياس الإعلاني'};
+const answerLabels = {creditCardHistory:'البطاقة الائتمانية',homeAddress:'عنوان السكن',loanAbove500k:'قرض ظاهر في iScore بأكثر من 500 ألف جنيه',name:'الاسم',phone:'رقم الموبايل',workType:'طبيعة العمل',workDetail:'تفاصيل العمل',workAddress:'عنوان العمل',creditHistory:'سجل السداد حسب إفادة العميل',employmentSector:'قطاع العمل',workplaceType:'نوع جهة العمل',workplaceTypeOther:'نوع جهة العمل الآخر',jobTitle:'المسمى الوظيفي',jobTitleOther:'المسمى الوظيفي الآخر',carOwner:'هل العربية باسمك؟',carModelYear:'موديل العربية',carMakeModel:'نوع العربية وفئتها',carStatus:'حالة العربية (خالصة/حظر بيع)',requestedAmount:'التمويل المطلوب',city:'المحافظة',consent:'الموافقة على استخدام البيانات',analyticsConsent:'الموافقة على القياس الإعلاني'};
 const answerPreferred = {workType:'workTypeLabel',creditHistory:'creditHistoryLabel',employmentSector:'employmentSectorLabel',workplaceType:'workplaceTypeLabel',jobTitle:'jobTitleLabel'};
 const answerExcluded = new Set(['id','createdAt','screening','consentAt',...Object.values(answerPreferred)]);
 function answerRows(answers) {
@@ -599,12 +599,18 @@ async function fillCard(card, meta) {
         <a class="secondary-button link-btn" href="tel:+${number}">اتصال</a>` : ''}
       <button type="button" class="primary-button" data-open-lead aria-expanded="false">تفاصيل الطلب</button>
     </div>
+    <div class="quick-review" role="group" aria-label="متابعة الطلب">
+      <button type="button" data-action="contacted">تم التواصل</button>
+      <button type="button" data-action="approved">قبول</button>
+      <button type="button" data-action="rejected">رفض</button>
+      <span role="status"></span>
+    </div>
     <textarea data-copy-fallback aria-label="بيانات العميل للنسخ" rows="5" readonly hidden></textarea>
     <div class="inline-detail lead-inline-detail" hidden>
       <div class="review">
         <label>حالة الطلب <select>${options}</select></label>
         <button type="button" class="primary-button" disabled>حفظ الحالة</button>
-        <span role="status"></span>
+
       </div>
       ${result.alsoAppliedVia?.length ? `<p class="dup-banner">قدّم أيضًا عبر ${result.alsoAppliedVia.map(x => escapeHtml(x.campaignName || x.campaignId)).join('، ')}</p>` : ''}
       ${answerSection('بيانات العمل', rows.filter(r => work.has(r.key)))}
@@ -627,7 +633,19 @@ async function fillCard(card, meta) {
   const save = card.querySelector('.review button');
   const message = card.querySelector('[role=status]');
   const badge = card.querySelector('.review-state');
+  const actions = [...card.querySelectorAll('.quick-review button')];
+  let contacted = lead.contacted || status === 'contacted';
+  function reflectActions() {
+    for (const button of actions) {
+      const key = button.dataset.action;
+      const active = key === 'contacted' ? contacted : status === key;
+      button.disabled = active || select.disabled;
+      button.setAttribute('aria-pressed', String(active));
+      button.textContent = active ? '✓ ' + STATUS_LABELS[key] : {contacted:'تم التواصل', approved:'قبول', rejected:'رفض'}[key];
+    }
+  }
   function reflectStatus() {
+    reflectActions();
     card.dataset.status = status;
     badge.textContent = STATUS_LABELS[status] || status;
     select.value = status;
@@ -638,12 +656,15 @@ async function fillCard(card, meta) {
     save.disabled = select.value === status;
     message.textContent = save.disabled ? '' : 'لم تُحفظ بعد';
   };
-  save.onclick = async () => {
-    const next = select.value;
+  save.onclick = () => updateStatus(select.value);
+  for (const button of actions) button.onclick = () => updateStatus(button.dataset.action, button.dataset.action === 'contacted');
+  async function updateStatus(next, markContact = false) {
     select.disabled = save.disabled = true;
+    reflectActions();
     message.textContent = 'جارٍ الحفظ…';
     try {
-      const {result} = await api(path, {method:'PATCH', body:JSON.stringify({status:next})});
+      const {result} = await api(path, {method:'PATCH', body:JSON.stringify(markContact ? {contacted:true} : {status:next})});
+      if (markContact && result.lead?.contacted) next = result.lead.status;
       if (result.lead?.status !== next) throw new Error('تعذّر تأكيد تغيير الحالة.');
       if (card.isConnected && leadSummaryData?.by_status) {
         const counts = leadSummaryData.by_status;
@@ -651,6 +672,7 @@ async function fillCard(card, meta) {
         counts[next] = (counts[next] || 0) + 1;
         renderSummary();
       }
+      contacted ||= next === 'contacted' || markContact;
       status = next;
       reflectStatus();
       message.textContent = 'تم الحفظ ✓';
@@ -659,9 +681,9 @@ async function fillCard(card, meta) {
       }
     } catch (error) {
       message.textContent = error.message;
-      save.disabled = false;
-    } finally { select.disabled = false; }
-  };
+      save.disabled = select.value === status;
+    } finally { select.disabled = false; reflectActions(); }
+  }
 }
 
 // ------------------------------------------------------- privacy settings ---
