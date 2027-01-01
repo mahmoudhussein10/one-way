@@ -334,3 +334,13 @@ body:has(#dashboard:not([hidden])) .dash-header{height:68px;padding-inline:max(3
  .quick-review [data-action=contacted]{flex:1.5}
  .quick-review [role=status]{width:100%}
 }
+
+.lead-notes{margin-block:16px;padding:14px;border-radius:12px;background:#f8f8f5}
+.lead-notes label{display:grid;gap:6px;font-size:15px;font-weight:700}
+.lead-notes textarea{width:100%;resize:vertical;padding:10px;border-radius:8px;border:1px solid #c9c7bf;font:400 16px/1.6 var(--font);color:var(--ink)}
+.lead-notes>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.lead-notes ol{list-style:none;padding:0;margin:0;max-height:290px;overflow:auto}
+.lead-notes li{border-top:1px solid #deded6;padding:10px 0;margin-top:10px}
+.lead-notes time{font-size:13px;color:#65685f}
+.lead-notes p{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0;line-height:1.7}
+#leadList [data-notes-count][hidden]{display:none}

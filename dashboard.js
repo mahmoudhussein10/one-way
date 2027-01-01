@@ -422,7 +422,7 @@ $('#filterSearch').addEventListener('input', () => {
 function closeLeadDetail() {
   for (const el of document.querySelectorAll('.lead-inline-detail:not([hidden])')) {
     el.hidden = true;
-    const fallback = el.closest('article').querySelector('textarea');
+    const fallback = el.closest('article').querySelector('[data-copy-fallback]');
     fallback.value = '';
     fallback.hidden = true;
     const toggle = el.closest('article').querySelector('[data-open-lead]');
@@ -529,7 +529,7 @@ function bindCopy(card, selector, text) {
   const button = card.querySelector(selector);
   if (!button) return;
   const label = button.textContent;
-  const fallback = card.querySelector('textarea');
+  const fallback = card.querySelector('[data-copy-fallback]');
   let timer;
   button.onclick = async () => {
     clearTimeout(timer);
@@ -546,6 +546,54 @@ function bindCopy(card, selector, text) {
       button.textContent = 'انسخ النص المحدد';
     }
     timer = setTimeout(() => { button.textContent = label; }, 2200);
+  };
+}
+
+function bindLeadNotes(card, path, notes) {
+  const panel = card.querySelector('.lead-notes');
+  if (!panel) return;
+  const input = panel.querySelector('textarea');
+  const save = panel.querySelector('button');
+  const feedback = panel.querySelector('[role=status]');
+  const list = panel.querySelector('ol');
+  const count = card.querySelector('[data-notes-count]');
+  function renderNotes() {
+    count.hidden = !notes.length;
+    count.textContent = 'ملاحظات: ' + notes.length;
+    list.replaceChildren(...notes.map(note => {
+      const item = document.createElement('li');
+      const time = document.createElement('time');
+      time.textContent = dateText(note.created_at || note.createdAt);
+      const text = document.createElement('p');
+      text.textContent = note.body;
+      item.append(time, text);
+      return item;
+    }));
+  }
+  renderNotes();
+  input.oninput = () => {
+    save.disabled = !input.value.trim();
+    feedback.textContent = '';
+  };
+  save.onclick = async () => {
+    const body = input.value.trim();
+    if (!body || save.disabled) return;
+    save.disabled = input.readOnly = true;
+    feedback.textContent = 'جارٍ الحفظ…';
+    try {
+      const {result} = await api(path + '/notes', {method:'POST', body:JSON.stringify({body})});
+      if (!result?.note?.id) throw new Error('تعذّر تأكيد الحفظ. راجع الملاحظات قبل المحاولة مرة تانية.');
+      notes.unshift(result.note);
+      renderNotes();
+      list.scrollTop = 0;
+      input.value = '';
+      feedback.textContent = 'تم حفظ الملاحظة ✓';
+    } catch (error) {
+      feedback.textContent = error.message;
+    } finally {
+      input.readOnly = false;
+      save.disabled = !input.value.trim();
+    }
   };
 }
 
@@ -585,7 +633,7 @@ async function fillCard(card, meta) {
       <div>
         <h2>${escapeHtml(a.name || 'الاسم غير متاح')}</h2>
         ${a.phone ? `<button type="button" class="number phone-shortcut" dir="ltr" title="نسخ الرقم" aria-label="نسخ رقم ${escapeHtml(a.phone)}">${escapeHtml(a.phone)}</button>` : ''}
-        <div class="lead-flags"><span class="review-state"></span>
+        <div class="lead-flags"><span class="review-state"></span><span class="badge" data-notes-count hidden></span>
           ${creditLabel && creditTone !== 'unknown' ? `<span class="badge badge-credit-${escapeHtml(creditTone)}">${escapeHtml(creditLabel)}</span>` : ''}
           ${result.duplicates?.isDuplicate || meta.duplicate ? '<span class="badge badge-dup">مكرر</span>' : ''}
         </div>
@@ -612,6 +660,13 @@ async function fillCard(card, meta) {
         <button type="button" class="primary-button" disabled>حفظ الحالة</button>
 
       </div>
+      ${Array.isArray(result.notes) ? `<section class="lead-notes">
+        <label>ملاحظات داخلية
+          <textarea rows="2" maxlength="2000" placeholder="مثال: العميل طلب الاتصال بعد الساعة ٥" autocomplete="off"></textarea>
+        </label>
+        <div><button type="button" class="secondary-button" disabled>حفظ الملاحظة</button><span role="status"></span></div>
+        <ol aria-label="الملاحظات المحفوظة"></ol>
+      </section>` : ''}
       ${result.alsoAppliedVia?.length ? `<p class="dup-banner">قدّم أيضًا عبر ${result.alsoAppliedVia.map(x => escapeHtml(x.campaignName || x.campaignId)).join('، ')}</p>` : ''}
       ${answerSection('بيانات العمل', rows.filter(r => work.has(r.key)))}
       ${answerSection('بيانات الطلب', rows.filter(r => !work.has(r.key) && !['name','phone','consent','analyticsConsent'].includes(r.key)))}
@@ -620,6 +675,7 @@ async function fillCard(card, meta) {
         ${a.phone ? '<button type="button" class="secondary-button copy-phone">نسخ الرقم</button>' : ''}
       </div>
     </div>`;
+  bindLeadNotes(card, path, result.notes);
   bindCopy(card, '.copy-phone', String(a.phone));
   bindCopy(card, '.phone-shortcut', String(a.phone));
   bindCopy(card, '[data-copy-lead]', formatCustomerAnswers(lead));
@@ -631,7 +687,7 @@ async function fillCard(card, meta) {
   };
   const select = card.querySelector('select');
   const save = card.querySelector('.review button');
-  const message = card.querySelector('[role=status]');
+  const message = card.querySelector('.quick-review [role=status]');
   const badge = card.querySelector('.review-state');
   const actions = [...card.querySelectorAll('.quick-review button')];
   let contacted = lead.contacted || status === 'contacted';
